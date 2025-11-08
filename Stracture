@@ -1,0 +1,118 @@
+D-MRSCE/
+│
+├── README.md
+├── LICENSE
+├── .gitignore
+├── docker-compose.yml
+├── env/
+│   ├── dev.env
+│   ├── prod.env
+│   └── local.env
+│
+├── docs/
+│   ├── architecture-diagram.png
+│   ├── high-level-system-overview.md
+│   ├── api-specification.md
+│   ├── vector-db-design.md
+│   ├── llm-model-setup.md
+│   └── asr-tts-pipeline.md
+│
+├── research_logs/
+│   ├── week01/
+│   │   ├── tasks.md
+│   │   ├── screenshots/
+│   │   └── testing-results.md
+│   ├── week02/
+│   ├── week03/
+│   └── week04/
+│
+├── frontend/               # Next.js app
+│   ├── package.json
+│   ├── next.config.js
+│   ├── tsconfig.json
+│   ├── public/
+│   ├── app/
+│   │   ├── layout.tsx
+│   │   ├── page.tsx
+│   │   ├── dashboard/
+│   │   ├── auth/
+│   │   └── chat/
+│   ├── components/
+│   │   ├── ui/
+│   │   ├── chat/
+│   │   ├── upload/
+│   │   └── audio/
+│   ├── lib/
+│   └── services/  # axios API calls
+│       ├── api.ts
+│       └── auth.ts
+│
+├── backend/                # FastAPI app
+│   ├── main.py
+│   ├── requirements.txt
+│   ├── app/
+│   │   ├── api/
+│   │   │   ├── auth.py
+│   │   │   ├── pdf_qa.py
+│   │   │   ├── yt_qa.py
+│   │   │   ├── summarize.py
+│   │   │   ├── chat.py
+│   │   │   └── tts_asr.py
+│   │   ├── core/
+│   │   │   ├── config.py
+│   │   │   └── utils.py
+│   │   ├── db/
+│   │   │   ├── postgres.py
+│   │   │   ├── qdrant_client.py
+│   │   │   └── models.py
+│   │   ├── ml/
+│   │   │   ├── embeddings/
+│   │   │   │   └── embedder.py
+│   │   │   ├── llm/
+│   │   │   │   ├── mistral_runner.py
+│   │   │   │   └── llama_runner.py
+│   │   │   ├── rag/
+│   │   │   │   └── retrieval_engine.py
+│   │   │   ├── pdf/
+│   │   │   │   ├── pdf_parser.py
+│   │   │   │   ├── chunker.py
+│   │   │   │   └── pdf_pipeline.py
+│   │   │   ├── youtube/
+│   │   │   │   ├── yt_downloader.py
+│   │   │   │   ├── audio_extractor.py
+│   │   │   │   ├── asr_whisper.py
+│   │   │   │   └── yt_pipeline.py
+│   │   │   └── speech/
+│   │   │       ├── whisper_infer.py
+│   │   │       └── tts_bark.py
+│   │   └── security/
+│   │       ├── auth.py
+│   │       └── jwt.py
+│   └── tests/
+│       ├── api_tests/
+│       ├── rag_tests/
+│       ├── pdf_tests/
+│       └── yt_tests/
+│
+├── models/                 # local model weights
+│   ├── mistral/
+│   ├── llama3/
+│   ├── whisper/
+│   ├── bark/
+│   └── embeddings/
+│
+├── data/
+│   ├── pdf_uploads/
+│   ├── transcripts/
+│   ├── embeddings/
+│   └── temp/
+│
+└── deployment/
+    ├── nginx.conf
+    ├── Dockerfiles/
+    │   ├── Dockerfile.backend
+    │   └── Dockerfile.frontend
+    └── scripts/
+        ├── init_db.sh
+        ├── build.sh
+        └── run.sh
