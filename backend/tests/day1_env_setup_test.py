@@ -114,7 +114,7 @@ def check_dependencies():
     required_packages = {
         "whisper": "openai-whisper",
         "TTS": "TTS",
-        "pytube": "pytube",
+        "yt-dlp": "yt_dlp",
         "fastapi": "fastapi",
         "sentence_transformers": "sentence-transformers",
         "qdrant_client": "qdrant-client",
@@ -162,10 +162,10 @@ def test_basic_imports():
         return False
     
     try:
-        from pytube import YouTube
-        print("[OK] pytube: Import successful")
+        import yt_dlp
+        print("[OK] yt-dlp: Import successful")
     except Exception as e:
-        print(f"[FAIL] pytube: Import failed - {e}")
+        print(f"[FAIL] yt-dlp: Import failed - {e}")
         return False
     
     try:

@@ -1,7 +1,7 @@
 # (Updated 11-11-2025 by Aqsa Malik)
 from sentence_transformers import SentenceTransformer
 import numpy as np
-from typing import List, Union
+from typing import List
 import logging
 
 logging.basicConfig(level=logging.INFO)
