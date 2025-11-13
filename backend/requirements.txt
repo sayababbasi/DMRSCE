@@ -15,7 +15,6 @@ torchvision==0.16.0
 openai-whisper==20231117
 TTS==0.22.0
 llama-cpp-python==0.2.90
-pytube==15.0.0
 yt-dlp==2024.10.7
 PyMuPDF==1.24.10
 nltk==3.9.1

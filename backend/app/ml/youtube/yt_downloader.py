@@ -1,8 +1,7 @@
 import re
 from pathlib import Path
 from typing import Optional, Dict, Any
-from pytube import YouTube
-from pytube.exceptions import RegexMatchError, VideoUnavailable, PytubeError
+import yt_dlp
 from app.core.utils import get_logger
 
 logger = get_logger()
@@ -20,7 +19,7 @@ def _validate_youtube_url(url: str) -> bool:
 
 def get_video_info(url: str) -> Dict[str, Any]:
     """
-    Get YouTube video information without downloading.
+    Get YouTube video information without downloading using yt-dlp.
 
     Args:
         url: YouTube video URL
@@ -37,25 +36,38 @@ def get_video_info(url: str) -> Dict[str, Any]:
         raise ValueError(f"Invalid YouTube URL: {url}")
 
     try:
-        yt = YouTube(url)
-        return {
-            "title": yt.title,
-            "length": yt.length,
-            "author": yt.author,
-            "views": yt.views,
-            "description": yt.description[:200] if yt.description else None,
-            "thumbnail_url": yt.thumbnail_url,
+        ydl_opts = {
+            'quiet': True,
+            'no_warnings': True,
+            'extract_flat': False,
         }
-    except VideoUnavailable as e:
-        logger.error("Video is unavailable: %s", url)
-        raise RuntimeError(f"Video is unavailable: {url}") from e
+        
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+            
+            return {
+                "title": info.get('title', 'Unknown'),
+                "length": info.get('duration', 0),
+                "author": info.get('uploader', 'Unknown'),
+                "views": info.get('view_count', 0),
+                "description": info.get('description', '')[:200] if info.get('description') else None,
+                "thumbnail_url": info.get('thumbnail', ''),
+            }
+    except yt_dlp.utils.DownloadError as e:
+        error_msg = str(e)
+        if "Private video" in error_msg or "unavailable" in error_msg.lower():
+            logger.error("Video is unavailable: %s", url)
+            raise RuntimeError(f"Video is unavailable: {url}") from e
+        else:
+            logger.exception("Error getting video info")
+            raise RuntimeError(f"Failed to get video info: {error_msg}") from e
     except Exception as e:
         logger.exception("Error getting video info")
         raise RuntimeError(f"Failed to get video info: {str(e)}") from e
 
 def download_audio(url: str, output_dir: Path, filename: Optional[str] = None) -> Path:
     """
-    Download audio from YouTube video and save it as audio file.
+    Download audio from YouTube video using yt-dlp and save it as audio file.
 
     Args:
         url: YouTube video URL
@@ -84,63 +96,81 @@ def download_audio(url: str, output_dir: Path, filename: Optional[str] = None) -
         raise RuntimeError(f"Failed to create output directory: {str(e)}") from e
 
     try:
-        # Get YouTube video info
-        logger.info("Getting video info...")
-        yt = YouTube(url)
-        logger.info("Video: %s (%s seconds, %.1f minutes)",
-                   yt.title, yt.length, yt.length / 60 if yt.length else 0)
-
-        # Try different audio formats in order of preference
-        stream = None
-        formats_to_try = [
-            {'only_audio': True, 'file_extension': 'mp4'},
-            {'only_audio': True, 'file_extension': 'webm'},
-            {'only_audio': True, 'file_extension': 'm4a'},
-            {'only_audio': True}  # Any audio format
-        ]
-
-        for format_params in formats_to_try:
-            stream = yt.streams.filter(**format_params).first()
-            if stream:
-                logger.info("Found audio stream: %s (%s, %s)",
-                           stream.mime_type, stream.bitrate, stream.abr if hasattr(stream, 'abr') else 'N/A')
-                break
-
-        if stream is None:
-            logger.error("No audio stream found for this video")
-            raise RuntimeError("Couldn't find audio stream. Video might not have audio or is restricted.")
-
-        # Download the audio
-        logger.info("Downloading to: %s", output_dir)
+        # Configure yt-dlp options for audio download
+        output_template = str(output_dir / "%(title)s.%(ext)s")
         if filename:
-            download_path = stream.download(
-                output_path=str(output_dir),
-                filename=filename
-            )
-        else:
-            download_path = stream.download(output_path=str(output_dir))
+            output_template = str(output_dir / f"{filename}.%(ext)s")
+        
+        ydl_opts = {
+            'format': 'bestaudio/best',  # Best audio quality
+            'outtmpl': output_template,
+            'quiet': False,
+            'no_warnings': False,
+            'postprocessors': [{
+                'key': 'FFmpegExtractAudio',
+                'preferredcodec': 'mp3',
+                'preferredquality': '192',
+            }],
+        }
 
-        download_path = Path(download_path)
-
-        # Check if file was actually downloaded
-        if not download_path.exists():
+        logger.info("Getting video info and downloading...")
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            # Extract info first to get video details
+            info = ydl.extract_info(url, download=False)
+            title = info.get('title', 'video')
+            duration = info.get('duration', 0)
+            logger.info("Video: %s (%d seconds, %.1f minutes)",
+                       title, duration, duration / 60 if duration else 0)
+            
+            # Download the audio
+            ydl.download([url])
+        
+        # Find the downloaded file
+        # yt-dlp might add extension, so search for files matching the pattern
+        downloaded_files = list(output_dir.glob(f"{filename}*" if filename else "*"))
+        
+        # Filter for audio files
+        audio_extensions = ['.mp3', '.m4a', '.webm', '.opus', '.ogg', '.mp4']
+        audio_file = None
+        for ext in audio_extensions:
+            if filename:
+                potential_file = output_dir / f"{filename}{ext}"
+            else:
+                # Find file with this extension
+                potential_files = [f for f in downloaded_files if f.suffix.lower() == ext]
+                if potential_files:
+                    potential_file = potential_files[0]
+                else:
+                    continue
+            
+            if potential_file.exists():
+                audio_file = potential_file
+                break
+        
+        # If no file found with expected name, get the most recently created audio file
+        if audio_file is None:
+            audio_files = [f for f in downloaded_files if f.suffix.lower() in audio_extensions]
+            if audio_files:
+                # Get most recently modified
+                audio_file = max(audio_files, key=lambda p: p.stat().st_mtime)
+        
+        if audio_file is None or not audio_file.exists():
             logger.error("Download failed - file not found")
-            raise RuntimeError(f"Download failed: file not found at {download_path}")
+            raise RuntimeError(f"Download failed: file not found in {output_dir}")
 
-        file_size = download_path.stat().st_size / (1024 * 1024)
-        logger.info("Download complete: %s (%.2f MB)", download_path.name, file_size)
+        file_size = audio_file.stat().st_size / (1024 * 1024)
+        logger.info("Download complete: %s (%.2f MB)", audio_file.name, file_size)
 
-        return download_path
+        return audio_file
 
-    except VideoUnavailable as e:
-        logger.error("Video is unavailable or private: %s", url)
-        raise RuntimeError(f"Video is unavailable or private: {url}") from e
-    except RegexMatchError as e:
-        logger.error("Couldn't parse YouTube URL: %s", url)
-        raise ValueError(f"Invalid YouTube URL format: {url}") from e
-    except PytubeError as e:
-        logger.error("Pytube error: %s", str(e))
-        raise RuntimeError(f"Download error: {str(e)}") from e
+    except yt_dlp.utils.DownloadError as e:
+        error_msg = str(e)
+        if "Private video" in error_msg or "unavailable" in error_msg.lower():
+            logger.error("Video is unavailable or private: %s", url)
+            raise RuntimeError(f"Video is unavailable or private: {url}") from e
+        else:
+            logger.exception("yt-dlp download error")
+            raise RuntimeError(f"Download error: {error_msg}") from e
     except Exception as e:
         logger.exception("Unexpected error during download")
         raise RuntimeError(f"Unexpected error: {str(e)}") from e

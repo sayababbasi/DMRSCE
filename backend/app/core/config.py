@@ -53,6 +53,16 @@ class Settings:
     TOP_K_RESULTS = 3
     SIMILARITY_THRESHOLD = 0.7
     BATCH_SIZE = 8
+    
+    # Whisper ASR Settings
+    WHISPER_MODEL_SIZE = os.getenv("WHISPER_MODEL_SIZE", "small")
+    WHISPER_DEVICE = os.getenv("WHISPER_DEVICE", "cpu")
+    WHISPER_CHUNK_LENGTH_SECONDS = int(os.getenv("WHISPER_CHUNK_LENGTH_SECONDS", "600"))  # 10 minutes per chunk (default)
+    WHISPER_LONG_FILE_THRESHOLD_SECONDS = int(os.getenv("WHISPER_LONG_FILE_THRESHOLD_SECONDS", "600"))  # 10 minutes
+    WHISPER_OVERLAP_SECONDS = int(os.getenv("WHISPER_OVERLAP_SECONDS", "15"))  # 15 seconds overlap (reduced for efficiency)
+    WHISPER_MAX_MEMORY_MB = int(os.getenv("WHISPER_MAX_MEMORY_MB", "2048"))  # 2GB memory limit
+    WHISPER_ENABLE_CHUNKING = os.getenv("WHISPER_ENABLE_CHUNKING", "true").lower() == "true"
+    WHISPER_MAX_CHUNKS = int(os.getenv("WHISPER_MAX_CHUNKS", "100"))  # Maximum chunks to prevent excessive processing
 
 
 _settings_instance: Optional[Settings] = None
