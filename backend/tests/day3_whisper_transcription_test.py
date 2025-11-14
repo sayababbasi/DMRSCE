@@ -94,6 +94,117 @@ def test_model_loading():
         return False
 
 
+def validate_timestamps(result: Dict[str, Any], audio_file: Path) -> bool:
+    """
+    Validate timestamp correctness in transcription results.
+    
+    Args:
+        result: Transcription result dictionary
+        audio_file: Path to audio file for duration validation
+        
+    Returns:
+        True if all timestamp validations pass, False otherwise
+    """
+    print("\nStep 4: Validating Timestamps...")
+    
+    all_valid = True
+    
+    # Get actual audio duration
+    try:
+        from app.ml.youtube.audio_extractor import get_audio_info
+        audio_info = get_audio_info(audio_file)
+        actual_duration = audio_info.duration
+    except Exception:
+        actual_duration = None
+        print("  [WARN] Could not get actual audio duration for validation")
+    
+    total_duration = result.get('total_duration', 0.0)
+    segments = result.get('segments', [])
+    
+    # Validate total_duration
+    if total_duration <= 0:
+        print(f"  [FAIL] Invalid total_duration: {total_duration:.2f}s (must be > 0)")
+        all_valid = False
+    else:
+        print(f"  [OK] Total duration: {total_duration:.2f}s")
+        
+        # Compare with actual audio duration if available
+        if actual_duration is not None:
+            duration_diff = abs(total_duration - actual_duration)
+            tolerance = 2.0  # Allow 2 seconds difference (Whisper may round)
+            if duration_diff > tolerance:
+                print(f"  [WARN] Duration mismatch: reported {total_duration:.2f}s, actual {actual_duration:.2f}s (diff: {duration_diff:.2f}s)")
+            else:
+                print(f"  [OK] Duration matches audio file: {actual_duration:.2f}s")
+    
+    # Validate segments
+    if not segments:
+        print("  [WARN] No segments found in transcription")
+        return all_valid
+    
+    print(f"  Validating {len(segments)} segments...")
+    
+    prev_end = -1.0
+    segment_issues = []
+    
+    for i, seg in enumerate(segments):
+        seg_id = seg.get('id', i)
+        start = seg.get('start', -1.0)
+        end = seg.get('end', -1.0)
+        
+        # Check if timestamps are present
+        if start < 0 or end < 0:
+            segment_issues.append(f"Segment {seg_id}: Missing or invalid timestamps (start={start}, end={end})")
+            all_valid = False
+            continue
+        
+        # Check end > start
+        if end <= start:
+            segment_issues.append(f"Segment {seg_id}: end ({end:.2f}s) <= start ({start:.2f}s)")
+            all_valid = False
+        
+        # Check timestamps are within bounds
+        if start < 0:
+            segment_issues.append(f"Segment {seg_id}: start ({start:.2f}s) < 0")
+            all_valid = False
+        
+        if end > total_duration + 1.0:  # Allow 1s tolerance for rounding
+            segment_issues.append(f"Segment {seg_id}: end ({end:.2f}s) > total_duration ({total_duration:.2f}s)")
+            all_valid = False
+        
+        # Check sequential ordering (allow small overlap for chunking, but warn if too large)
+        if prev_end >= 0:
+            gap = start - prev_end
+            if gap < -5.0:  # More than 5s overlap is suspicious
+                segment_issues.append(f"Segment {seg_id}: Large overlap with previous ({gap:.2f}s)")
+            elif gap > 10.0:  # More than 10s gap is suspicious
+                segment_issues.append(f"Segment {seg_id}: Large gap from previous ({gap:.2f}s)")
+        
+        prev_end = end
+    
+    # Report issues
+    if segment_issues:
+        print(f"  [FAIL] Found {len(segment_issues)} timestamp issues:")
+        for issue in segment_issues[:10]:  # Show first 10 issues
+            print(f"    - {issue}")
+        if len(segment_issues) > 10:
+            print(f"    ... and {len(segment_issues) - 10} more issues")
+        all_valid = False
+    else:
+        print("  [OK] All segment timestamps are valid")
+        print(f"  [OK] Segments are sequential (last segment ends at {prev_end:.2f}s)")
+    
+    # Validate segment count matches
+    num_segments = result.get('num_segments', 0)
+    if num_segments != len(segments):
+        print(f"  [FAIL] Segment count mismatch: num_segments={num_segments}, actual segments={len(segments)}")
+        all_valid = False
+    else:
+        print(f"  [OK] Segment count matches: {num_segments}")
+    
+    return all_valid
+
+
 def test_basic_transcription(audio_file: Path):
     """Test basic transcription functionality."""
     print("\n" + "=" * 60)
@@ -143,17 +254,21 @@ def test_basic_transcription(audio_file: Path):
             for i, seg in enumerate(result['segments'][:3]):
                 print(f"    Segment {i+1}:")
                 print(f"      Time: {seg['start']:.2f}s - {seg['end']:.2f}s")
+                print(f"      Duration: {seg['end'] - seg['start']:.2f}s")
                 print(f"      Text: {seg['text'][:80]}...")
                 print(f"      Confidence: {seg['confidence']:.4f}")
         
+        # Validate timestamps
+        timestamp_valid = validate_timestamps(result, audio_file)
+        
         # Check if text is not empty
         if not result['full_text'].strip():
-            print("[WARN] Transcription text is empty")
+            print("\n[WARN] Transcription text is empty")
         else:
             print(f"\n[OK] Transcription successful!")
             print(f"  Sample text: {result['full_text'][:100]}...")
         
-        return True
+        return timestamp_valid
         
     except Exception as e:
         print(f"[FAIL] Transcription failed: {e}")
@@ -208,6 +323,10 @@ def test_structured_output(audio_file: Path):
         else:
             print("[WARN] Metadata not present")
         
+        # Validate timestamps
+        print("\nStep 5: Validating timestamps...")
+        timestamp_valid = validate_timestamps(result, audio_file)
+        
         # Save sample output to file
         output_file = Path(__file__).parent.parent.parent / "data" / "youtube" / "test" / "transcription_sample.json"
         output_file.parent.mkdir(parents=True, exist_ok=True)
@@ -217,7 +336,7 @@ def test_structured_output(audio_file: Path):
         
         print(f"\n[OK] Sample output saved to: {output_file}")
         
-        return True
+        return timestamp_valid
         
     except Exception as e:
         print(f"[FAIL] Structured output test failed: {e}")
@@ -270,20 +389,48 @@ def test_chunking_strategy(audio_file: Path):
                 print(f"  Number of chunks: {chunk_info.get('num_chunks', 'N/A')}")
                 print(f"  Chunk length: {chunk_info.get('chunk_length_seconds', 'N/A')}s")
                 print(f"  Total duration: {chunk_info.get('total_duration', 'N/A')}s")
-                return True
+                
+                # Validate timestamps with chunking
+                print("\nStep 2: Validating timestamps with chunking...")
+                timestamp_valid = validate_timestamps(result, audio_file)
+                
+                # Additional chunking-specific validation
+                print("\nStep 3: Validating chunking timestamps...")
+                if result.get('segments'):
+                    # Check that timestamps span the full duration
+                    first_seg = result['segments'][0]
+                    last_seg = result['segments'][-1]
+                    print(f"  First segment starts at: {first_seg['start']:.2f}s")
+                    print(f"  Last segment ends at: {last_seg['end']:.2f}s")
+                    print(f"  Total duration: {result['total_duration']:.2f}s")
+                    
+                    if first_seg['start'] > 1.0:
+                        print(f"  [WARN] First segment starts late ({first_seg['start']:.2f}s)")
+                    
+                    if abs(last_seg['end'] - result['total_duration']) > 2.0:
+                        print(f"  [WARN] Last segment ends at {last_seg['end']:.2f}s, but total duration is {result['total_duration']:.2f}s")
+                    else:
+                        print(f"  [OK] Timestamps cover full duration")
+                
+                return timestamp_valid
             else:
                 print("[WARN] Chunking info not in result (may be expected for short files)")
-                return True
+                # Still validate timestamps
+                timestamp_valid = validate_timestamps(result, audio_file)
+                return timestamp_valid
         else:
             print("\nStep 1: Testing without chunking (short file)...")
             result = transcribe(audio_file, enable_chunking=False)
             
             if "chunking" not in result:
                 print("[OK] No chunking used (as expected for short file)")
-                return True
             else:
                 print("[WARN] Chunking info present for short file")
-                return True
+            
+            # Validate timestamps
+            print("\nStep 2: Validating timestamps...")
+            timestamp_valid = validate_timestamps(result, audio_file)
+            return timestamp_valid
         
     except Exception as e:
         print(f"[FAIL] Chunking test failed: {e}")
@@ -329,14 +476,33 @@ def test_memory_management():
         return False
 
 
-def test_complete_pipeline():
-    """Test complete pipeline: YouTube download -> Audio extraction -> Transcription."""
+def test_complete_pipeline(test_video_url: str = None):
+    """
+    Test complete pipeline: YouTube download -> Audio extraction -> Transcription.
+    
+    Args:
+        test_video_url: Optional YouTube URL. If not provided, uses default short video.
+    """
     print("\n" + "=" * 60)
     print("Day 3 Test: Complete Pipeline")
     print("=" * 60)
     
-    # Use a short test video
-    test_url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+    # Use a short test video (1-2 minutes) for faster testing
+    # Default: Very short video (~19 seconds) for quick testing
+    # You can pass a custom URL or change the default below
+    if test_video_url is None:
+        # Default short video options:
+        # Option 1: Very short (~19 seconds) - fastest testing
+        test_url = "https://www.youtube.com/watch?v=jNQXAC9IVRw"  # "Me at the zoo"
+        
+        # Option 2: For 1-2 minute videos, uncomment one of these:
+        # test_url = "https://www.youtube.com/watch?v=YQHsXMglC9A"  # Adele - Hello
+        # test_url = "https://www.youtube.com/watch?v=kJQP7kiw5Fk"  # Luis Fonsi - Despacito
+        # Or provide your own 1-2 minute YouTube video URL here
+    else:
+        test_url = test_video_url
+        print(f"[INFO] Using custom test video URL: {test_url}")
+    
     output_dir = Path(__file__).parent.parent.parent / "data" / "youtube" / "test"
     
     try:
@@ -426,57 +592,73 @@ def main():
     # Test 1: Model Loading
     results["Model Loading"] = test_model_loading()
     
-    # Test 2: Get a test audio file (try to use existing or download)
+    # Test 2: Get a test audio file (try to download new or use existing)
     test_audio = None
     output_dir = Path(__file__).parent.parent.parent / "data" / "youtube" / "test"
     base_dir = Path(__file__).parent.parent.parent
     
-    # Try to find existing WAV file in multiple locations
-    search_locations = [
-        output_dir / "processed",
-        output_dir / "raw",
-        output_dir,
-        base_dir / "data" / "youtube",
-        base_dir / "data",
-    ]
+    # Option: Force download new video (set to True to always download fresh)
+    # Set to True to download new video even if old files exist
+    FORCE_NEW_DOWNLOAD = True  # Changed to True to download new short video
     
-    wav_files = []
-    for location in search_locations:
-        if location.exists():
-            found = list(location.glob("*.wav"))
-            if found:
-                wav_files.extend(found)
-                print(f"\n[INFO] Found {len(found)} WAV file(s) in: {location}")
-    
-    # Also check for other audio formats that can be converted
-    audio_extensions = [".mp3", ".m4a", ".mp4", ".webm", ".ogg", ".flac"]
-    for location in search_locations:
-        if location.exists():
-            for ext in audio_extensions:
-                found = list(location.glob(f"*{ext}"))
+    if not FORCE_NEW_DOWNLOAD:
+        # Try to find existing WAV file in multiple locations
+        search_locations = [
+            output_dir / "processed",
+            output_dir / "raw",
+            output_dir,
+            base_dir / "data" / "youtube",
+            base_dir / "data",
+        ]
+        
+        wav_files = []
+        for location in search_locations:
+            if location.exists():
+                found = list(location.glob("*.wav"))
                 if found:
-                    print(f"[INFO] Found {len(found)} {ext} file(s) in: {location}")
-                    # Use first audio file found
-                    if not wav_files:
-                        test_audio = found[0]
-                        print(f"[INFO] Will convert {test_audio.name} to WAV for testing")
-                        break
+                    wav_files.extend(found)
+                    print(f"\n[INFO] Found {len(found)} WAV file(s) in: {location}")
+        
+        # Also check for other audio formats that can be converted
+        audio_extensions = [".mp3", ".m4a", ".mp4", ".webm", ".ogg", ".flac"]
+        for location in search_locations:
+            if location.exists():
+                for ext in audio_extensions:
+                    found = list(location.glob(f"*{ext}"))
+                    if found:
+                        print(f"[INFO] Found {len(found)} {ext} file(s) in: {location}")
+                        # Use first audio file found
+                        if not wav_files:
+                            test_audio = found[0]
+                            print(f"[INFO] Will convert {test_audio.name} to WAV for testing")
+                            break
+        
+        if wav_files:
+            test_audio = wav_files[0]
+            print(f"\n[INFO] Using existing audio file: {test_audio.name}")
+            print(f"  Note: To download a new video, set FORCE_NEW_DOWNLOAD = True in test file")
     
-    if wav_files:
-        test_audio = wav_files[0]
-        print(f"\n[INFO] Using existing audio file: {test_audio.name}")
-    elif not test_audio:
+    if not test_audio:
         print("\n[INFO] No existing audio file found. Attempting to download from YouTube...")
         # Run pipeline test to get audio file (may fail due to network)
         pipeline_result = test_complete_pipeline()
         results["Complete Pipeline"] = pipeline_result
         
-        # Try to find the created file
+        # Try to find the created file (check all locations, get most recent)
+        search_locations = [
+            output_dir / "processed",
+            output_dir / "raw",
+            output_dir,
+            base_dir / "data" / "youtube",
+            base_dir / "data",
+        ]
         for location in search_locations:
             if location.exists():
                 found = list(location.glob("*.wav"))
                 if found:
-                    test_audio = found[0]
+                    # Get the most recently created file (newly downloaded)
+                    test_audio = max(found, key=lambda p: p.stat().st_mtime)
+                    print(f"[INFO] Found newly downloaded file: {test_audio.name}")
                     break
     
     # Test 3: Basic Transcription
