@@ -1,16 +1,12 @@
-# (Updated 11-11-2025 by Aqsa Malik)
 from sentence_transformers import SentenceTransformer
 import numpy as np
 from typing import List
-import logging
+from app.core.utils import get_logger
 
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+logger = get_logger()
 
 
 class Embedder:
-   
-    
     def __init__(self, model_name: str = "all-MiniLM-L6-v2"):
         """
         Initialize embedding model
