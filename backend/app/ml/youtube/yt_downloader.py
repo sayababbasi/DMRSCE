@@ -46,12 +46,16 @@ def get_video_info(url: str) -> Dict[str, Any]:
             info = ydl.extract_info(url, download=False)
             
             return {
+                "video_id": info.get('id') or info.get('display_id'),  # YouTube video ID
                 "title": info.get('title', 'Unknown'),
                 "length": info.get('duration', 0),
                 "author": info.get('uploader', 'Unknown'),
+                "channel_id": info.get('channel_id'),
+                "channel": info.get('channel', info.get('uploader', 'Unknown')),
                 "views": info.get('view_count', 0),
-                "description": info.get('description', '')[:200] if info.get('description') else None,
+                "description": info.get('description', ''),
                 "thumbnail_url": info.get('thumbnail', ''),
+                "upload_date": info.get('upload_date'),
             }
     except yt_dlp.utils.DownloadError as e:
         error_msg = str(e)

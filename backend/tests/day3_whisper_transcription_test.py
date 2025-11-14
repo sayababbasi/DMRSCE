@@ -497,7 +497,7 @@ def test_complete_pipeline(test_video_url: str = None):
         
         # Option 2: For 1-2 minute videos, uncomment one of these:
         # test_url = "https://www.youtube.com/watch?v=YQHsXMglC9A"  # Adele - Hello
-        # test_url = "https://www.youtube.com/watch?v=kJQP7kiw5Fk"  # Luis Fonsi - Despacito
+        # test_url = "https://youtube.com/shorts/xCIshTdheOY?si=Z5FUxhqSJXe6hDtp"  # Luis Fonsi - Despacito
         # Or provide your own 1-2 minute YouTube video URL here
     else:
         test_url = test_video_url
