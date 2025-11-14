@@ -1,3 +1,14 @@
+from pathlib import Path
+from dotenv import load_dotenv
+
+# Load environment variables from env/local.env
+env_path = Path(__file__).parent.parent / "env" / "local.env"
+if env_path.exists():
+    load_dotenv(dotenv_path=env_path)
+    print(f"Loaded environment variables from: {env_path}")
+else:
+    print(f"Warning: {env_path} not found. Using default environment variables.")
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
