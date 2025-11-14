@@ -13,6 +13,19 @@ from app.ml.youtube.audio_extractor import get_audio_info
 logger = get_logger()
 settings = get_settings()
 
+# CPU Optimization: Set number of threads for PyTorch
+# Use all available CPU cores for faster processing
+if not torch.cuda.is_available():
+    import multiprocessing
+    cpu_count = multiprocessing.cpu_count()
+    # Use all cores for maximum speed (PyTorch handles system overhead)
+    num_threads = cpu_count
+    torch.set_num_threads(num_threads)
+    torch.set_num_interop_threads(num_threads)
+    # Enable optimizations
+    torch.backends.mkldnn.enabled = True
+    logger.info(f"CPU optimization: Using {num_threads} threads (all cores) for PyTorch")
+
 # Thread-safe model caching
 _model_lock = threading.Lock()
 _whisper_model: Optional[Any] = None
@@ -91,6 +104,7 @@ def _load_whisper_model() -> Any:
             return _whisper_model
         
         model_size = settings.WHISPER_MODEL_SIZE
+        # Use base model path (will check for model file in parent directory)
         model_path = settings.whisper_model_path
         
         device = _get_device()
@@ -101,6 +115,7 @@ def _load_whisper_model() -> Any:
         model_file_path = None
         download_root = None
 
+        # Check for model file: {model_size}.pt in parent directory
         possible_model_file = model_path.parent / f"{model_size}.pt"
         if possible_model_file.exists():
             model_file_path = str(possible_model_file)
@@ -162,11 +177,28 @@ def _load_whisper_model() -> Any:
             
             if model_file_path:
                 try:
-
+                    # CPU Optimization: Load model with optimizations
+                    load_kwargs = {
+                        "device": device,
+                    }
+                    
+                    # For CPU, enable optimizations
+                    if device == "cpu":
+                        # Use torch.jit.script for faster inference (if available)
+                        # Enable MKL optimizations
+                        torch.backends.mkldnn.enabled = True
+                        logger.debug("CPU optimizations enabled: MKL-DNN")
+                    
                     _whisper_model = whisper.load_model(
                         model_file_path,
-                        device=device,
+                        **load_kwargs
                     )
+                    
+                    # CPU Optimization: Set model to eval mode and disable gradients
+                    _whisper_model.eval()
+                    for param in _whisper_model.parameters():
+                        param.requires_grad = False
+                    
                     logger.info(f"Model loaded successfully from local file: {model_file_path}")
                 except (RuntimeError, OSError, ValueError) as load_error:
                     error_msg = str(load_error).lower()
@@ -186,28 +218,58 @@ def _load_whisper_model() -> Any:
                         raise
             
             if not model_file_path:
+                # Check if we're in offline mode (model file must exist locally)
+                offline_mode = os.getenv("WHISPER_OFFLINE_MODE", "false").lower() == "true"
+                
+                if offline_mode:
+                    logger.error(
+                        f"Offline mode enabled but model file not found: {model_size}.pt\n"
+                        f"Expected location: {model_path.parent / f'{model_size}.pt'}\n"
+                        "Please download the model first with internet connection, or disable offline mode."
+                    )
+                    raise FileNotFoundError(
+                        f"Whisper model not found in offline mode. "
+                        f"Expected: {model_path.parent / f'{model_size}.pt'}\n"
+                        "Download the model first with internet, then enable offline mode."
+                    )
+                
                 logger.info(f"Downloading/loading model from: {download_root or 'default location'}")
                 logger.info("Note: This may take several minutes depending on your internet speed.")
-                logger.info("Model size: ~244MB for 'small' model")
+                model_sizes_mb = {"tiny": 39, "base": 74, "small": 244, "medium": 769, "large": 1550}
+                size_mb = model_sizes_mb.get(model_size, 244)
+                logger.info(f"Model size: ~{size_mb}MB for '{model_size}' model")
                 
                 try:
+                    load_kwargs = {
+                        "device": device,
+                        "download_root": download_root,
+                    }
+                    
                     _whisper_model = whisper.load_model(
                         model_size,
-                        device=device,
-                        download_root=download_root,
+                        **load_kwargs
                     )
+                    
+                    # CPU Optimization: Set model to eval mode and disable gradients
+                    _whisper_model.eval()
+                    for param in _whisper_model.parameters():
+                        param.requires_grad = False
+                    
                     if download_root:
                         logger.info(f"Model successfully downloaded/loaded to: {download_root}")
+                        logger.info("Model is now saved locally. You can enable offline mode for future runs.")
                 except (OSError, IOError, Exception) as download_error:
                     error_msg = str(download_error).lower()
                     if "getaddrinfo" in error_msg or "network" in error_msg or "connection" in error_msg:
                         logger.error(
                             f"Network error during download: {download_error}\n"
-                            "Please check your internet connection and try again."
+                            "Please check your internet connection and try again.\n"
+                            "Tip: Once model is downloaded, you can use offline mode by setting WHISPER_OFFLINE_MODE=true"
                         )
                         raise RuntimeError(
                             f"Model download failed due to network error: {download_error}\n"
-                            "Please ensure you have a stable internet connection and try again."
+                            "Please ensure you have a stable internet connection and try again.\n"
+                            "After first download, model will work offline."
                         ) from download_error
                     else:
                         raise
@@ -266,6 +328,19 @@ def _structure_transcription_output(
     # Get language info
     language = raw_result.get("language", "unknown")
     language_prob = round(raw_result.get("language_probs", {}).get(language, 0.0), 4)
+
+    actual_duration = raw_result.get("duration", 0.0)
+    if "segments" in raw_result and raw_result["segments"]:
+        last_segment_end = max(seg.get("end", 0.0) for seg in raw_result["segments"])
+        actual_duration = max(last_segment_end, actual_duration)
+    elif actual_duration <= 0:
+
+        try:
+            audio_info = get_audio_info(audio_path)
+            if audio_info.duration and audio_info.duration > 0:
+                actual_duration = audio_info.duration
+        except Exception:
+            pass
     
     # Structure the output
     structured_output = {
@@ -274,7 +349,7 @@ def _structure_transcription_output(
         "language_probability": language_prob,
         "full_text": full_text,
         "segments": segments,
-        "total_duration": round(raw_result.get("duration", 0.0), 2),
+        "total_duration": round(actual_duration, 2),
         "num_segments": len(segments),
         "metadata": {
             "model_size": settings.WHISPER_MODEL_SIZE,
@@ -292,7 +367,8 @@ def _structure_transcription_output(
 def _chunk_audio_file(
     audio_path: Path,
     chunk_length_seconds: int,
-    overlap_seconds: int = 15
+    overlap_seconds: int = 15,
+    actual_duration: Optional[float] = None
 ) -> List[Dict[str, Any]]:
     """
     Create chunks for long audio files with adaptive chunk sizing.
@@ -301,13 +377,19 @@ def _chunk_audio_file(
         audio_path: Path to audio file
         chunk_length_seconds: Base length of each chunk in seconds
         overlap_seconds: Overlap between chunks in seconds (to avoid cutting words)
+        actual_duration: Actual audio duration in seconds (if known, more accurate than metadata)
         
     Returns:
         List of chunk information dictionaries
     """
     try:
-        audio_info = get_audio_info(audio_path)
-        duration = audio_info.duration
+        # Use actual duration if provided, otherwise get from metadata
+        if actual_duration is not None and actual_duration > 0:
+            duration = actual_duration
+            logger.debug(f"Using provided actual duration: {duration:.1f}s")
+        else:
+            audio_info = get_audio_info(audio_path)
+            duration = audio_info.duration
         
         if duration is None or duration <= chunk_length_seconds:
             # No chunking needed
@@ -411,17 +493,25 @@ def _transcribe_chunk(
         use_fp16 = (device == "cuda" and torch.cuda.is_available())
         
 
-        result = model.transcribe(
-            audio_chunk,
-            fp16=use_fp16, 
-            verbose=False,
-            beam_size=settings.WHISPER_BEAM_SIZE, 
-            best_of=settings.WHISPER_BEST_OF, 
-            temperature=settings.WHISPER_TEMPERATURE,  
-            compression_ratio_threshold=settings.WHISPER_COMPRESSION_RATIO_THRESHOLD, 
-            logprob_threshold=settings.WHISPER_LOGPROB_THRESHOLD, 
-            condition_on_previous_text=(chunk_index > 0)  
-        )
+        # CPU Optimization: Use faster decoding parameters
+        transcribe_kwargs = {
+            "fp16": use_fp16,
+            "verbose": False,
+            "beam_size": settings.WHISPER_BEAM_SIZE,
+            "best_of": settings.WHISPER_BEST_OF,
+            "temperature": settings.WHISPER_TEMPERATURE,
+            "compression_ratio_threshold": settings.WHISPER_COMPRESSION_RATIO_THRESHOLD,
+            "logprob_threshold": settings.WHISPER_LOGPROB_THRESHOLD,
+            "condition_on_previous_text": (chunk_index > 0),
+        }
+        
+        # CPU Optimization: Disable fp16 on CPU (not supported, causes slowdown)
+        if device == "cpu":
+            transcribe_kwargs["fp16"] = False
+        
+        # Use torch.no_grad() for faster CPU inference
+        with torch.no_grad():
+            result = model.transcribe(audio_chunk, **transcribe_kwargs)
         
         # Adjust timestamps to be relative to original audio
         if "segments" in result:
@@ -482,11 +572,30 @@ def transcribe(
         enable_chunking = settings.WHISPER_ENABLE_CHUNKING
     
     try:
-        # Get audio info to determine if chunking is needed
+        # Get audio info to determine if chunking might be needed
         audio_info = get_audio_info(audio_path)
-        duration = audio_info.duration
+        metadata_duration = audio_info.duration
+
+        logger.info("Loading audio file to determine actual duration...")
+        audio_array = whisper.load_audio(str(audio_path))
+        sample_rate = 16000
         
-        # Check if file is long enough to require chunking
+        # Calculate actual duration from loaded audio array
+        actual_duration = len(audio_array) / sample_rate
+        
+        if actual_duration > 0:
+            if metadata_duration and abs(actual_duration - metadata_duration) > 1.0:
+                logger.info(
+                    f"Audio duration mismatch: metadata={metadata_duration:.1f}s, "
+                    f"actual={actual_duration:.1f}s. Using actual duration."
+                )
+            duration = actual_duration
+        else:
+            # Fallback to metadata if actual duration calculation fails
+            duration = metadata_duration
+            logger.warning("Could not calculate actual duration, using metadata")
+        
+        # Check if file is long enough to require chunking (using actual duration)
         should_chunk = (
             enable_chunking and
             duration is not None and
@@ -498,18 +607,13 @@ def transcribe(
                 f"Long audio file detected ({duration:.1f}s). "
                 "Using chunking strategy."
             )
-            
-            # Load audio once for all chunks
-            logger.info("Loading audio file for chunking...")
-            audio_array = whisper.load_audio(str(audio_path))
-            # Whisper always resamples to 16kHz internally
-            sample_rate = 16000
-            
-            # Create chunks with adaptive sizing
+
+            # Use actual audio duration for chunking
             chunks = _chunk_audio_file(
                 audio_path,
                 settings.WHISPER_CHUNK_LENGTH_SECONDS,
-                overlap_seconds=settings.WHISPER_OVERLAP_SECONDS
+                overlap_seconds=settings.WHISPER_OVERLAP_SECONDS,
+                actual_duration=duration  # Pass actual duration (already calculated above)
             )
             
             # Transcribe each chunk
@@ -519,11 +623,9 @@ def transcribe(
             language_probs = {}
             
             for chunk_idx, chunk_info in enumerate(chunks):
-                # Call progress callback if provided
                 if progress_callback:
                     progress_callback(chunk_idx, len(chunks))
-                
-                # Transcribe chunk
+
                 chunk_result = _transcribe_chunk(
                     model,
                     audio_path,
@@ -580,22 +682,38 @@ def transcribe(
             )
         else:
             # Single transcription for short files
-            logger.info("Transcribing audio file (single pass)")
+            logger.info(f"Short audio file ({duration:.1f}s). Transcribing in single pass.")
             
             # Get device for fp16 optimization
             device = _get_device()
             use_fp16 = (device == "cuda" and torch.cuda.is_available())
 
-            result = model.transcribe(
-                str(audio_path),
-                fp16=use_fp16,  
-                verbose=False,
-                beam_size=settings.WHISPER_BEAM_SIZE, 
-                best_of=settings.WHISPER_BEST_OF, 
-                temperature=settings.WHISPER_TEMPERATURE,  
-                compression_ratio_threshold=settings.WHISPER_COMPRESSION_RATIO_THRESHOLD, 
-                logprob_threshold=settings.WHISPER_LOGPROB_THRESHOLD 
-            )
+            # CPU Optimization: Prepare transcribe parameters
+            transcribe_kwargs = {
+                "fp16": use_fp16,
+                "verbose": False,
+                "beam_size": settings.WHISPER_BEAM_SIZE,
+                "best_of": settings.WHISPER_BEST_OF,
+                "temperature": settings.WHISPER_TEMPERATURE,
+                "compression_ratio_threshold": settings.WHISPER_COMPRESSION_RATIO_THRESHOLD,
+                "logprob_threshold": settings.WHISPER_LOGPROB_THRESHOLD,
+            }
+            
+            # CPU Optimization: Disable fp16 on CPU (not supported, causes slowdown)
+            if device == "cpu":
+                transcribe_kwargs["fp16"] = False
+            
+            # Use audio array if already loaded, otherwise load from file
+            if 'audio_array' in locals():
+
+                with torch.no_grad():
+                    result = model.transcribe(audio_array, **transcribe_kwargs)
+                # Clean up audio array
+                del audio_array
+            else:
+                # Load from file (shouldn't happen, but safety fallback)
+                with torch.no_grad():
+                    result = model.transcribe(str(audio_path), **transcribe_kwargs)
             
             # Structure and return output
             return _structure_transcription_output(result, audio_path)

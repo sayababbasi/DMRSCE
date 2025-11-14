@@ -36,9 +36,8 @@ class Settings:
     
     # FFmpeg
     ffmpeg_path: Optional[str] = os.getenv("FFMPEG_PATH", None)
-    
-    # Model Paths
-    whisper_model_path: Path = MODELS_DIR / "whisper" / "whisper-small"
+
+    whisper_model_path: Path = MODELS_DIR / "whisper" / "whisper-base"  
     tts_model_path: Path = MODELS_DIR / "tts" / "en_vctk"
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     
@@ -53,18 +52,18 @@ class Settings:
     TOP_K_RESULTS = 3
     SIMILARITY_THRESHOLD = 0.7
     BATCH_SIZE = 8
-    
-    # Whisper ASR Settings
-    WHISPER_MODEL_SIZE = os.getenv("WHISPER_MODEL_SIZE", "small")
-    WHISPER_DEVICE = os.getenv("WHISPER_DEVICE", "auto")  
+
+    WHISPER_MODEL_SIZE = os.getenv("WHISPER_MODEL_SIZE", "base") 
+    WHISPER_DEVICE = os.getenv("WHISPER_DEVICE", "auto")
+    WHISPER_OFFLINE_MODE = os.getenv("WHISPER_OFFLINE_MODE", "false").lower() == "true"  
     WHISPER_CHUNK_LENGTH_SECONDS = int(os.getenv("WHISPER_CHUNK_LENGTH_SECONDS", "600")) 
     WHISPER_LONG_FILE_THRESHOLD_SECONDS = int(os.getenv("WHISPER_LONG_FILE_THRESHOLD_SECONDS", "600"))  
     WHISPER_OVERLAP_SECONDS = int(os.getenv("WHISPER_OVERLAP_SECONDS", "15"))  
     WHISPER_MAX_MEMORY_MB = int(os.getenv("WHISPER_MAX_MEMORY_MB", "2048")) 
     WHISPER_ENABLE_CHUNKING = os.getenv("WHISPER_ENABLE_CHUNKING", "true").lower() == "true"
     WHISPER_MAX_CHUNKS = int(os.getenv("WHISPER_MAX_CHUNKS", "100"))
-    WHISPER_BEAM_SIZE = int(os.getenv("WHISPER_BEAM_SIZE", "1"))  
-    WHISPER_BEST_OF = int(os.getenv("WHISPER_BEST_OF", "1")) 
+    WHISPER_BEAM_SIZE = int(os.getenv("WHISPER_BEAM_SIZE", "1")) 
+    WHISPER_BEST_OF = int(os.getenv("WHISPER_BEST_OF", "1"))  
     WHISPER_TEMPERATURE = float(os.getenv("WHISPER_TEMPERATURE", "0.0"))  
     WHISPER_COMPRESSION_RATIO_THRESHOLD = float(os.getenv("WHISPER_COMPRESSION_RATIO_THRESHOLD", "2.4"))  
     WHISPER_LOGPROB_THRESHOLD = float(os.getenv("WHISPER_LOGPROB_THRESHOLD", "-1.0"))  
