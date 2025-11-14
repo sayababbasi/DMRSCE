@@ -25,10 +25,14 @@ def _get_device() -> str:
     
     # Auto-detect CUDA if available and device is set to auto/cuda
     if device in ("auto", "cuda") and torch.cuda.is_available():
-        logger.info("Using CUDA device for Whisper")
+        logger.info("Using CUDA device for Whisper (GPU acceleration enabled)")
         return "cuda"
     
-    logger.info("Using CPU device for Whisper")
+    if device == "auto":
+        logger.info("CUDA not available, using CPU device for Whisper")
+        logger.info("Note: GPU would provide 5-10x speedup. Install CUDA-enabled PyTorch for faster transcription.")
+    else:
+        logger.info("Using CPU device for Whisper")
     return "cpu"
 
 
@@ -93,33 +97,26 @@ def _load_whisper_model() -> Any:
         
         # Clean any corrupt files from Whisper's default cache
         _clean_whisper_cache(model_size)
-        
-        # Check for model file in different possible locations
-        # Priority: 1) Direct .pt file, 2) In whisper directory, 3) Download
+
         model_file_path = None
         download_root = None
-        
-        # Check 1: Model file directly in whisper parent directory (models/whisper/small.pt)
+
         possible_model_file = model_path.parent / f"{model_size}.pt"
         if possible_model_file.exists():
             model_file_path = str(possible_model_file)
             logger.info(f"Found model file at: {model_file_path}")
-        # Check 2: Model file in whisper-small directory (models/whisper/whisper-small/small.pt)
         elif model_path.exists() and model_path.is_dir():
             model_file_in_dir = model_path / f"{model_size}.pt"
             if model_file_in_dir.exists():
                 model_file_path = str(model_file_in_dir)
                 logger.info(f"Found model file at: {model_file_path}")
             else:
-                # whisper-small folder contains HuggingFace format, not OpenAI Whisper format
-                # We need .pt file, so use parent directory as download root
                 download_root = str(model_path.parent)
                 logger.info(
                     f"whisper-small folder found but it contains HuggingFace format (not OpenAI Whisper .pt format). "
                     f"Will download OpenAI Whisper model to: {download_root}"
                 )
         else:
-            # Model directory doesn't exist, will download to parent
             download_root = str(model_path.parent)
             logger.warning(
                 f"Whisper model directory not found at {model_path}. "
@@ -135,7 +132,6 @@ def _load_whisper_model() -> Any:
             logger.info(f"Using download_root: {download_root}")
         
         try:
-            # Load model - if we have direct file path, use it; otherwise use download_root
             if model_file_path:
                 # Validate file before loading
                 model_file = Path(model_file_path)
@@ -143,7 +139,6 @@ def _load_whisper_model() -> Any:
                     logger.warning(f"Model file not found: {model_file_path}, will download")
                     model_file_path = None
                 else:
-                    # Check file size (small.pt should be ~244MB)
                     file_size_mb = model_file.stat().st_size / (1024 * 1024)
                     expected_sizes = {
                         "tiny": 39, "base": 74, "small": 244, 
@@ -156,7 +151,6 @@ def _load_whisper_model() -> Any:
                             f"Model file seems too small ({file_size_mb:.1f}MB, expected ~{expected_size}MB). "
                             "File may be corrupt or incomplete. Deleting and will download fresh copy."
                         )
-                        # Delete corrupt/incomplete file
                         try:
                             model_file.unlink()
                             logger.info(f"Deleted incomplete/corrupt model file: {model_file_path}")
@@ -168,14 +162,13 @@ def _load_whisper_model() -> Any:
             
             if model_file_path:
                 try:
-                    # Direct file path - load from file
+
                     _whisper_model = whisper.load_model(
                         model_file_path,
                         device=device,
                     )
                     logger.info(f"Model loaded successfully from local file: {model_file_path}")
                 except (RuntimeError, OSError, ValueError) as load_error:
-                    # File might be corrupt
                     error_msg = str(load_error).lower()
                     if "zip archive" in error_msg or "corrupt" in error_msg or "failed reading" in error_msg:
                         logger.error(
@@ -183,19 +176,16 @@ def _load_whisper_model() -> Any:
                             f"Error: {load_error}\n"
                             "Will attempt to download a fresh copy."
                         )
-                        # Try to delete corrupt file
                         try:
                             Path(model_file_path).unlink()
                             logger.info(f"Deleted corrupt model file: {model_file_path}")
                         except Exception:
                             pass
-                        # Fall back to download
                         model_file_path = None
                     else:
                         raise
             
             if not model_file_path:
-                # Use download_root - Whisper will look for {download_root}/{model_size}.pt
                 logger.info(f"Downloading/loading model from: {download_root or 'default location'}")
                 logger.info("Note: This may take several minutes depending on your internet speed.")
                 logger.info("Model size: ~244MB for 'small' model")
@@ -224,8 +214,6 @@ def _load_whisper_model() -> Any:
             
             _model_loaded = True
             logger.info("Whisper model loaded successfully")
-            
-            # Log model memory usage if on CUDA
             if device == "cuda" and torch.cuda.is_available():
                 memory_mb = torch.cuda.memory_allocated() / (1024 * 1024)
                 logger.info(f"Model GPU memory usage: {memory_mb:.2f} MB")
@@ -267,8 +255,7 @@ def _structure_transcription_output(
                 "compression_ratio": round(seg.get("compression_ratio", 0.0), 4),
                 "avg_logprob": round(seg.get("avg_logprob", 0.0), 4),
             }
-            # Calculate confidence from average log probability
-            # Higher logprob = higher confidence
+
             confidence = min(max((segment_data["avg_logprob"] + 1.0) / 1.0, 0.0), 1.0)
             segment_data["confidence"] = round(confidence, 4)
             segments.append(segment_data)
@@ -325,9 +312,7 @@ def _chunk_audio_file(
         if duration is None or duration <= chunk_length_seconds:
             # No chunking needed
             return [{"start": 0.0, "end": duration or 0.0, "index": 0}]
-        
-        # Adaptive chunk sizing: increase chunk size for very long files
-        # This reduces the number of chunks and improves efficiency
+
         max_chunks = settings.WHISPER_MAX_CHUNKS
         estimated_chunks = duration / (chunk_length_seconds - overlap_seconds)
         
@@ -353,9 +338,7 @@ def _chunk_audio_file(
                 "index": chunk_index,
                 "duration": round(chunk_end - current_start, 2)
             })
-            
-            # Move to next chunk with overlap
-            # Ensure we don't go backwards or exceed duration
+
             next_start = chunk_end - overlap_seconds
             if next_start <= current_start:
                 # Overlap is too large or chunk is too small, move forward
@@ -423,12 +406,21 @@ def _transcribe_chunk(
         # Extract chunk from audio array
         audio_chunk = audio_array[start_sample:end_sample]
         
-        # Transcribe the chunk
+        # Get device for fp16 optimization
+        device = _get_device()
+        use_fp16 = (device == "cuda" and torch.cuda.is_available())
+        
+
         result = model.transcribe(
             audio_chunk,
-            fp16=False,
+            fp16=use_fp16, 
             verbose=False,
-            condition_on_previous_text=(chunk_index > 0)  # Use previous context for subsequent chunks
+            beam_size=settings.WHISPER_BEAM_SIZE, 
+            best_of=settings.WHISPER_BEST_OF, 
+            temperature=settings.WHISPER_TEMPERATURE,  
+            compression_ratio_threshold=settings.WHISPER_COMPRESSION_RATIO_THRESHOLD, 
+            logprob_threshold=settings.WHISPER_LOGPROB_THRESHOLD, 
+            condition_on_previous_text=(chunk_index > 0)  
         )
         
         # Adjust timestamps to be relative to original audio
@@ -555,7 +547,7 @@ def transcribe(
                     language_probs = chunk_result.get("language_probs", {})
                 
                 # Memory management between chunks
-                if chunk_idx < len(chunks) - 1:  # Don't clear on last chunk
+                if chunk_idx < len(chunks) - 1: 
                     _manage_memory()
             
             # Clear audio array from memory
@@ -590,10 +582,19 @@ def transcribe(
             # Single transcription for short files
             logger.info("Transcribing audio file (single pass)")
             
+            # Get device for fp16 optimization
+            device = _get_device()
+            use_fp16 = (device == "cuda" and torch.cuda.is_available())
+
             result = model.transcribe(
                 str(audio_path),
-                fp16=False,
-                verbose=False
+                fp16=use_fp16,  
+                verbose=False,
+                beam_size=settings.WHISPER_BEAM_SIZE, 
+                best_of=settings.WHISPER_BEST_OF, 
+                temperature=settings.WHISPER_TEMPERATURE,  
+                compression_ratio_threshold=settings.WHISPER_COMPRESSION_RATIO_THRESHOLD, 
+                logprob_threshold=settings.WHISPER_LOGPROB_THRESHOLD 
             )
             
             # Structure and return output
@@ -604,7 +605,6 @@ def transcribe(
         raise RuntimeError(f"Transcription failed: {str(e)}") from e
     
     finally:
-        # Clean up memory after transcription
         _manage_memory()
 
 

@@ -114,7 +114,7 @@ def check_dependencies():
     required_packages = {
         "whisper": "openai-whisper",
         "TTS": "TTS",
-        "yt-dlp": "yt_dlp",
+        "yt_dlp": "yt-dlp",  # Package name is yt-dlp, but import is yt_dlp
         "fastapi": "fastapi",
         "sentence_transformers": "sentence-transformers",
         "qdrant_client": "qdrant-client",

@@ -7,13 +7,12 @@
 **/*.pyc
 **/*.cpython-*.pyc
 
-# Python - Cache directories (use forward slashes for cross-platform compatibility)
 __pycache__/
 **/__pycache__/
 **/__pycache__/**
 *__pycache__/
 
-# Explicit backend patterns
+
 backend/__pycache__/
 backend/app/__pycache__/
 backend/app/api/__pycache__/
@@ -46,6 +45,9 @@ node_modules/
 # Environment files
 .env
 env/*.env
+env/local.env
+env/dev.env
+env/prod.env
 
 # Models and data
 models/
