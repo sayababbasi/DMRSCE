@@ -46,8 +46,10 @@ class YouTubeVideo(Base):
     is_indexed = Column(Boolean, default=False)
     
     total_segments = Column(Integer, default=0)
+    total_chunks = Column(Integer, default=0)
     transcription_model = Column(String(100))
     transcription_accuracy = Column(Float)
+    chunk_strategy = Column(String(50))
     
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
@@ -57,6 +59,7 @@ class YouTubeVideo(Base):
     transcripts = relationship("YouTubeTranscript", back_populates="video", cascade="all, delete-orphan")
     embeddings = relationship("YouTubeEmbedding", back_populates="video", cascade="all, delete-orphan")
     audio_files = relationship("YouTubeAudioFile", back_populates="video", cascade="all, delete-orphan")
+    chunks = relationship("YouTubeTranscriptChunk", back_populates="video", cascade="all, delete-orphan")
 
 
 class YouTubeTranscript(Base):
@@ -124,3 +127,28 @@ class YouTubeAudioFile(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     
     video = relationship("YouTubeVideo", back_populates="audio_files")
+
+
+class YouTubeTranscriptChunk(Base):
+    __tablename__ = "youtube_transcript_chunks"
+
+    id = Column(Integer, primary_key=True, index=True)
+    video_id = Column(Integer, ForeignKey("youtube_videos.id"), nullable=False, index=True)
+
+    chunk_uid = Column(String(64), unique=True, nullable=False, index=True)
+    chunk_index = Column(Integer, nullable=False)
+    strategy = Column(String(50), nullable=False)
+    chunk_priority = Column(Integer)
+
+    text = Column(Text, nullable=False)
+    text_length = Column(Integer, nullable=False)
+    start_time = Column(Float, nullable=False)
+    end_time = Column(Float, nullable=False)
+    duration = Column(Float, nullable=False)
+    num_segments = Column(Integer, nullable=False)
+    avg_confidence = Column(Float)
+    segment_indices = Column(Text)
+
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    video = relationship("YouTubeVideo", back_populates="chunks")

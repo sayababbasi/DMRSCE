@@ -15,7 +15,7 @@ class AudioQuality:
     """Audio quality metrics."""
     sample_rate: int
     channels: int
-    bitrate: Optional[str] = None
+    bitrate: Optional[int] = None
     duration: Optional[float] = None
     file_size_mb: Optional[float] = None
 
@@ -82,12 +82,11 @@ def get_audio_info(input_file: Path) -> AudioQuality:
         ffprobe_path = shutil.which("ffprobe") or ffprobe_path
 
     try:
-        # Get audio stream information
         cmd = [
             ffprobe_path,
             "-v", "error",
-            "-show_entries", "stream=sample_rate,channels,bit_rate,duration",
-            "-of", "default=noprint_wrappers=1:nokey=1",
+            "-show_entries", "stream=sample_rate,channels,bit_rate,duration:format=bit_rate",
+            "-of", "json",
             str(input_file)
         ]
 
@@ -99,11 +98,41 @@ def get_audio_info(input_file: Path) -> AudioQuality:
             timeout=30
         )
 
-        lines = result.stdout.strip().split('\n')
-        sample_rate = int(lines[0]) if lines and lines[0] else 0
-        channels = int(lines[1]) if len(lines) > 1 and lines[1] else 0
-        bitrate = lines[2] if len(lines) > 2 and lines[2] else None
-        duration = float(lines[3]) if len(lines) > 3 and lines[3] else None
+        import json
+        data = json.loads(result.stdout)
+        
+        sample_rate = 0
+        channels = 0
+        bitrate = None
+        duration = None
+        
+        if "streams" in data and len(data["streams"]) > 0:
+            stream = data["streams"][0]
+            sample_rate = int(stream.get("sample_rate", 0)) if stream.get("sample_rate") else 0
+            channels = int(stream.get("channels", 0)) if stream.get("channels") else 0
+            bitrate_str = stream.get("bit_rate")
+            if bitrate_str:
+                try:
+                    bitrate = int(bitrate_str)
+                except (ValueError, TypeError):
+                    pass
+            duration_str = stream.get("duration")
+            if duration_str:
+                try:
+                    duration = float(duration_str)
+                except (ValueError, TypeError):
+                    pass
+        
+        if not bitrate and "format" in data:
+            format_bitrate = data["format"].get("bit_rate")
+            if format_bitrate:
+                try:
+                    bitrate = int(format_bitrate)
+                except (ValueError, TypeError):
+                    pass
+        
+        if not bitrate and sample_rate and channels:
+            bitrate = sample_rate * channels * 16
 
         file_size_mb = input_file.stat().st_size / (1024 * 1024) if input_file.exists() else None
 

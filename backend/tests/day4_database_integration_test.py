@@ -37,6 +37,15 @@ settings = get_settings()
 TEST_VIDEO_URL = "https://youtube.com/shorts/xCIshTdheOY?si=Z5FUxhqSJXe6hDtp"
 
 
+def _safe_console(text: str) -> str:
+    encoding = sys.stdout.encoding or "utf-8"
+    try:
+        text.encode(encoding)
+        return text
+    except UnicodeEncodeError:
+        return text.encode(encoding, errors="replace").decode(encoding, errors="replace")
+
+
 def test_database_connection():
     """Test database connection."""
     print("\n" + "=" * 60)
@@ -134,7 +143,7 @@ def test_video_save_to_db():
         
         print(f"\n[OK] Audio files saved: {len(audio_files)}")
         for af in audio_files:
-            print(f"  - {af.file_type}: {af.file_path}")
+            print(f"  - {af.file_type}: {_safe_console(af.file_path)}")
             print(f"    Size: {af.file_size / (1024*1024):.2f} MB")
             print(f"    Sample Rate: {af.sample_rate} Hz")
         
@@ -213,7 +222,8 @@ def test_transcript_save_to_db(video_record):
         if transcripts:
             print(f"\nSample transcript segments:")
             for i, t in enumerate(transcripts[:3]):
-                print(f"  {i+1}. [{t.start_time:.2f}s - {t.end_time:.2f}s] {t.segment_text[:50]}...")
+                preview = _safe_console(t.segment_text[:50])
+                print(f"  {i+1}. [{t.start_time:.2f}s - {t.end_time:.2f}s] {preview}...")
                 conf_str = f"{t.confidence_score:.4f}" if t.confidence_score else "N/A"
                 print(f"     Confidence: {conf_str}")
         

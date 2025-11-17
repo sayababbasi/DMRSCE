@@ -109,25 +109,51 @@ def process_video(
                 except:
                     pass
 
-            video_record = YouTubeVideo(
-                user_id=user_id,
-                video_id=youtube_id,
-                video_url=url,
-                title=video_info.get("title", "Unknown"),
-                description=video_info.get("description", "")[:1000] if video_info.get("description") else None,
-                channel_name=video_info.get("channel") or video_info.get("author", "Unknown"),
-                channel_id=video_info.get("channel_id"),
-                duration_seconds=int(video_info.get("length", 0)),
-                view_count=video_info.get("views", 0),
-                published_at=published_at,
-                audio_file_path=str(raw_audio),
-                wav_file_path=str(wav_audio),
-                is_downloaded=True
-            )
-            db.add(video_record)
-            db.commit()
-            db.refresh(video_record)
-            logger.info(f"Saved video to database: {video_record.id} - {video_record.title}")
+            video_record = db.query(YouTubeVideo).filter(YouTubeVideo.video_id == youtube_id).first()
+
+            if video_record:
+                logger.info("Video already exists (ID: %s), refreshing metadata", video_record.id)
+                db.query(YouTubeAudioFile).filter(YouTubeAudioFile.video_id == video_record.id).delete()
+                video_record.video_url = url
+                video_record.title = video_info.get("title", "Unknown")
+                video_record.description = (video_info.get("description") or "")[:1000] or None
+                video_record.channel_name = video_info.get("channel") or video_info.get("author", "Unknown")
+                video_record.channel_id = video_info.get("channel_id")
+                video_record.duration_seconds = int(video_info.get("length", 0))
+                video_record.view_count = video_info.get("views", 0)
+                video_record.like_count = video_info.get("likes", 0)
+                video_record.published_at = published_at
+                video_record.audio_file_path = str(raw_audio)
+                video_record.wav_file_path = str(wav_audio)
+                video_record.is_downloaded = True
+                video_record.is_transcribed = False
+                video_record.is_indexed = False
+                video_record.total_segments = 0
+                video_record.total_chunks = 0
+                video_record.chunk_strategy = None
+                db.commit()
+                db.refresh(video_record)
+            else:
+                video_record = YouTubeVideo(
+                    user_id=user_id,
+                    video_id=youtube_id,
+                    video_url=url,
+                    title=video_info.get("title", "Unknown"),
+                    description=video_info.get("description", "")[:1000] if video_info.get("description") else None,
+                    channel_name=video_info.get("channel") or video_info.get("author", "Unknown"),
+                    channel_id=video_info.get("channel_id"),
+                    duration_seconds=int(video_info.get("length", 0)),
+                    view_count=video_info.get("views", 0),
+                    like_count=video_info.get("likes", 0),
+                    published_at=published_at,
+                    audio_file_path=str(raw_audio),
+                    wav_file_path=str(wav_audio),
+                    is_downloaded=True
+                )
+                db.add(video_record)
+                db.commit()
+                db.refresh(video_record)
+                logger.info(f"Saved video to database: {video_record.id} - {video_record.title}")
 
             raw_audio_record = YouTubeAudioFile(
                 video_id=video_record.id,
@@ -136,7 +162,10 @@ def process_video(
                 file_size=int(raw_audio.stat().st_size) if raw_audio.exists() else 0,
                 sample_rate=raw_quality.get("sample_rate"),
                 channels=raw_quality.get("channels"),
-                duration_seconds=raw_quality.get("duration")
+                bitrate=raw_quality.get("bitrate"),
+                duration_seconds=raw_quality.get("duration"),
+                is_processed=False,
+                processing_notes="Downloaded from YouTube, original format"
             )
             db.add(raw_audio_record)
 
@@ -147,7 +176,10 @@ def process_video(
                 file_size=int(wav_audio.stat().st_size) if wav_audio.exists() else 0,
                 sample_rate=wav_quality.get("sample_rate"),
                 channels=wav_quality.get("channels"),
-                duration_seconds=wav_quality.get("duration")
+                bitrate=wav_quality.get("bitrate"),
+                duration_seconds=wav_quality.get("duration"),
+                is_processed=True,
+                processing_notes=f"Converted to WAV, {sample_rate}Hz, mono"
             )
             db.add(wav_audio_record)
             db.commit()
