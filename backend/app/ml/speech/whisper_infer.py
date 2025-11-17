@@ -1,6 +1,7 @@
 import gc
 import threading
 import os
+from datetime import datetime
 from pathlib import Path
 from typing import Dict, Any, List, Optional, Callable
 import whisper
@@ -252,18 +253,145 @@ def _load_whisper_model() -> Any:
             raise RuntimeError(f"Whisper model loading failed: {str(e)}") from e
 
 
+def _extract_word_timestamps(segment: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """
+    Extract word-level timestamps from Whisper segment if available.
+    
+    Args:
+        segment: Whisper segment dictionary
+        
+    Returns:
+        List of word-level timestamps with text, start, end times
+    """
+    words = []
+    if "words" in segment:
+        for word in segment["words"]:
+            words.append({
+                "word": word.get("word", "").strip(),
+                "start": round(word.get("start", 0.0), 3),
+                "end": round(word.get("end", 0.0), 3),
+                "probability": round(word.get("probability", 0.0), 4)
+            })
+    return words
+
+
+def _detect_segment_boundary(segment: Dict[str, Any], next_segment: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """
+    Detect intelligent segment boundaries based on sentence breaks and pauses.
+    
+    Args:
+        segment: Current segment
+        next_segment: Next segment (if available)
+        
+    Returns:
+        Dictionary with boundary information
+    """
+    text = segment.get("text", "").strip()
+    start = segment.get("start", 0.0)
+    end = segment.get("end", 0.0)
+    
+    # Detect sentence endings
+    sentence_endings = ['.', '!', '?', '।', '।', '。']
+    ends_with_sentence = any(text.endswith(ending) for ending in sentence_endings)
+    
+    # Calculate pause duration if next segment exists
+    pause_duration = 0.0
+    if next_segment:
+        pause_duration = next_segment.get("start", 0.0) - end
+    
+    # Determine boundary type
+    boundary_type = "none"
+    if ends_with_sentence:
+        boundary_type = "sentence_end"
+    elif pause_duration > 1.0:  # Pause > 1 second
+        boundary_type = "long_pause"
+    elif pause_duration > 0.5:  # Pause > 0.5 seconds
+        boundary_type = "short_pause"
+    
+    return {
+        "boundary_type": boundary_type,
+        "ends_with_sentence": ends_with_sentence,
+        "pause_duration": round(pause_duration, 2),
+        "is_natural_break": ends_with_sentence or pause_duration > 0.5
+    }
+
+
+def _verify_timestamp_alignment(segments: List[Dict[str, Any]], audio_duration: float) -> Dict[str, Any]:
+    """
+    Verify timestamp alignment and detect any issues.
+    
+    Args:
+        segments: List of transcript segments
+        audio_duration: Total audio duration in seconds
+        
+    Returns:
+        Dictionary with alignment verification results
+    """
+    if not segments:
+        return {
+            "is_valid": False,
+            "issues": ["No segments found"],
+            "coverage": 0.0
+        }
+    
+    issues = []
+    total_covered = 0.0
+    prev_end = 0.0
+    
+    for i, seg in enumerate(segments):
+        start = seg.get("start", 0.0)
+        end = seg.get("end", 0.0)
+        
+        # Check for negative or invalid timestamps
+        if start < 0 or end < 0:
+            issues.append(f"Segment {i}: Negative timestamps (start={start}, end={end})")
+        
+        # Check for start >= end
+        if start >= end:
+            issues.append(f"Segment {i}: Start time >= end time (start={start}, end={end})")
+        
+        # Check for gaps or overlaps
+        if i > 0:
+            gap = start - prev_end
+            if gap > 2.0:  # Gap > 2 seconds
+                issues.append(f"Segment {i}: Large gap detected ({gap:.2f}s) between segments")
+            elif gap < -0.1:  # Overlap > 0.1 seconds (small overlaps are OK)
+                issues.append(f"Segment {i}: Overlap detected ({abs(gap):.2f}s) between segments")
+        
+        # Check if segment exceeds audio duration
+        if end > audio_duration + 1.0:  # Allow 1 second tolerance
+            issues.append(f"Segment {i}: End time ({end:.2f}s) exceeds audio duration ({audio_duration:.2f}s)")
+        
+        total_covered += (end - start)
+        prev_end = end
+    
+    coverage = (total_covered / audio_duration * 100) if audio_duration > 0 else 0.0
+    
+    return {
+        "is_valid": len(issues) == 0,
+        "issues": issues,
+        "coverage": round(coverage, 2),
+        "total_segments": len(segments),
+        "audio_duration": audio_duration,
+        "covered_duration": round(total_covered, 2)
+    }
+
+
 def _structure_transcription_output(
     raw_result: Dict[str, Any],
     audio_path: Path,
-    chunk_info: Optional[Dict[str, Any]] = None
+    chunk_info: Optional[Dict[str, Any]] = None,
+    video_metadata: Optional[Dict[str, Any]] = None
 ) -> Dict[str, Any]:
     """
     Structure Whisper transcription output into a consistent JSON format.
+    Enhanced with word-level timestamps, boundary detection, and alignment verification.
     
     Args:
         raw_result: Raw Whisper transcription result
         audio_path: Path to the audio file
         chunk_info: Optional information about chunking if used
+        video_metadata: Optional video metadata (title, duration, etc.)
         
     Returns:
         Structured transcription output with text, timestamps, confidence
@@ -271,7 +399,9 @@ def _structure_transcription_output(
     # Extract segments with timestamps and confidence
     segments = []
     if "segments" in raw_result:
-        for seg in raw_result["segments"]:
+        for idx, seg in enumerate(raw_result["segments"]):
+            next_seg = raw_result["segments"][idx + 1] if idx + 1 < len(raw_result["segments"]) else None
+            
             segment_data = {
                 "id": seg.get("id", len(segments)),
                 "start": round(seg.get("start", 0.0), 2),
@@ -284,6 +414,16 @@ def _structure_transcription_output(
 
             confidence = min(max((segment_data["avg_logprob"] + 1.0) / 1.0, 0.0), 1.0)
             segment_data["confidence"] = round(confidence, 4)
+            
+            # Extract word-level timestamps if available
+            word_timestamps = _extract_word_timestamps(seg)
+            if word_timestamps:
+                segment_data["words"] = word_timestamps
+            
+            # Detect segment boundaries
+            boundary_info = _detect_segment_boundary(segment_data, next_seg)
+            segment_data["boundary"] = boundary_info
+            
             segments.append(segment_data)
     
     full_text = raw_result.get("text", "").strip()
@@ -295,13 +435,32 @@ def _structure_transcription_output(
         last_segment_end = max(seg.get("end", 0.0) for seg in raw_result["segments"])
         actual_duration = max(last_segment_end, actual_duration)
     elif actual_duration <= 0:
-
         try:
             audio_info = get_audio_info(audio_path)
             if audio_info.duration and audio_info.duration > 0:
                 actual_duration = audio_info.duration
         except Exception:
             pass
+    
+    # Verify timestamp alignment
+    alignment_verification = _verify_timestamp_alignment(segments, actual_duration)
+    
+    # Build metadata
+    metadata = {
+        "model_size": settings.WHISPER_MODEL_SIZE,
+        "device": _get_device(),
+        "has_word_timestamps": any("words" in seg for seg in segments),
+        "timestamp_alignment": alignment_verification
+    }
+    
+    # Add video metadata if provided
+    if video_metadata:
+        metadata["video"] = {
+            "title": video_metadata.get("title"),
+            "duration_seconds": video_metadata.get("duration_seconds"),
+            "channel_name": video_metadata.get("channel_name"),
+            "video_id": video_metadata.get("video_id")
+        }
     
     structured_output = {
         "audio_file": str(audio_path),
@@ -311,10 +470,7 @@ def _structure_transcription_output(
         "segments": segments,
         "total_duration": round(actual_duration, 2),
         "num_segments": len(segments),
-        "metadata": {
-            "model_size": settings.WHISPER_MODEL_SIZE,
-            "device": _get_device(),
-        }
+        "metadata": metadata
     }
     
     if chunk_info:
@@ -450,6 +606,7 @@ def _transcribe_chunk(
             "compression_ratio_threshold": settings.WHISPER_COMPRESSION_RATIO_THRESHOLD,
             "logprob_threshold": settings.WHISPER_LOGPROB_THRESHOLD,
             "condition_on_previous_text": (chunk_index > 0),
+            "word_timestamps": True,  # Enable word-level timestamps
         }
         
         if device == "cpu":
@@ -482,7 +639,8 @@ def transcribe(
     enable_chunking: Optional[bool] = None,
     progress_callback: Optional[Callable[[int, int], None]] = None,
     db: Optional[Any] = None,
-    video_id: Optional[int] = None
+    video_id: Optional[int] = None,
+    video_metadata: Optional[Dict[str, Any]] = None
 ) -> Dict[str, Any]:
     """
     Transcribe audio file using Whisper ASR.
@@ -615,7 +773,8 @@ def transcribe(
                     "num_chunks": len(chunks),
                     "chunk_length_seconds": settings.WHISPER_CHUNK_LENGTH_SECONDS,
                     "total_duration": duration
-                }
+                },
+                video_metadata=video_metadata
             )
         else:
             # Single transcription for short files
@@ -634,6 +793,7 @@ def transcribe(
                 "temperature": settings.WHISPER_TEMPERATURE,
                 "compression_ratio_threshold": settings.WHISPER_COMPRESSION_RATIO_THRESHOLD,
                 "logprob_threshold": settings.WHISPER_LOGPROB_THRESHOLD,
+                "word_timestamps": True,  # Enable word-level timestamps
             }
             
             # CPU Optimization: Disable fp16 on CPU (not supported, causes slowdown)
@@ -653,12 +813,14 @@ def transcribe(
                     result = model.transcribe(str(audio_path), **transcribe_kwargs)
             
             # Structure and return output
-            structured_output = _structure_transcription_output(result, audio_path)
+            structured_output = _structure_transcription_output(result, audio_path, video_metadata=video_metadata)
             
             # Save transcripts to database if db session and video_id provided
             if db and video_id:
                 from app.db.models import YouTubeTranscript, YouTubeVideo
                 segments = structured_output.get("segments", [])
+
+                db.query(YouTubeTranscript).filter(YouTubeTranscript.video_id == video_id).delete()
                 
                 for idx, segment in enumerate(segments):
                     transcript = YouTubeTranscript(
@@ -681,9 +843,11 @@ def transcribe(
                 if video:
                     video.total_segments = len(segments)
                     video.is_transcribed = True
-                    video.transcription_model = structured_output.get("metadata", {}).get("model", "base")
+                    video.transcription_model = structured_output.get("metadata", {}).get("model_size", "base")
                     avg_confidence = sum(s.get("confidence", 0) for s in segments) / len(segments) if segments else None
                     video.transcription_accuracy = avg_confidence
+                    video.transcription_file_path = str(audio_path)
+                    video.transcribed_at = datetime.utcnow()
                     db.commit()
                 
                 logger.info(f"Saved {len(segments)} transcript segments to database")
