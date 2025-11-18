@@ -12,14 +12,7 @@ logger = get_logger()
 
 
 def _extract_youtube_id(url: str) -> Optional[str]:
-    """Extract YouTube video ID from URL.
-    
-    Supports:
-    - Standard: youtube.com/watch?v=VIDEO_ID
-    - Short: youtu.be/VIDEO_ID
-    - Embed: youtube.com/embed/VIDEO_ID
-    - Shorts: youtube.com/shorts/VIDEO_ID
-    """
+    # Extract YouTube video ID from URL (supports standard, short, embed, shorts formats)
     patterns = [
         r'(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([^&\n?#/]+)',
         r'youtube\.com\/.*[?&]v=([^&\n?#]+)',

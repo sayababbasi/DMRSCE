@@ -1,6 +1,7 @@
-from sqlalchemy import Column, Integer, String, Text, Float, DateTime, Boolean, ForeignKey
+from sqlalchemy import Column, Integer, String, Text, Float, DateTime, Boolean, ForeignKey, LargeBinary
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
+from sqlalchemy.dialects.postgresql import JSONB
 from app.db.postgres import Base
 
 
@@ -148,6 +149,10 @@ class YouTubeTranscriptChunk(Base):
     num_segments = Column(Integer, nullable=False)
     avg_confidence = Column(Float)
     segment_indices = Column(Text)
+    
+    embedding = Column(LargeBinary)
+    embedding_model = Column(String(200))
+    embedding_dimension = Column(Integer)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 

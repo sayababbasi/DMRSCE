@@ -427,10 +427,31 @@ def _structure_transcription_output(
             segments.append(segment_data)
     
     full_text = raw_result.get("text", "").strip()
-    language = raw_result.get("language", "unknown")
-    language_prob = round(raw_result.get("language_probs", {}).get(language, 0.0), 4)
+    
+    # Improve language detection for Urdu/Hindi
+    detected_language = raw_result.get("language", "unknown")
+    language_probs = raw_result.get("language_probs", {})
+    
+    # Normalize language codes (Whisper may return 'ur' or 'hi' variants)
+    if detected_language in ['ur', 'ur-PK', 'ur-IN']:
+        detected_language = 'ur'
+    elif detected_language in ['hi', 'hi-IN']:
+        detected_language = 'hi'
+    
+    # If language probability is low, try to detect from text content
+    if detected_language == "unknown" or (language_probs and language_probs.get(detected_language, 0) < 0.3):
+        # Simple heuristic: check for Urdu/Hindi characters
+        if any('\u0600' <= char <= '\u06FF' for char in full_text):  # Urdu/Arabic script range
+            detected_language = 'ur'
+            logger.info("Detected Urdu from text content")
+        elif any('\u0900' <= char <= '\u097F' for char in full_text):  # Devanagari script range
+            detected_language = 'hi'
+            logger.info("Detected Hindi from text content")
+    
+    language_prob = round(language_probs.get(detected_language, 0.0), 4) if language_probs else 0.0
 
     actual_duration = raw_result.get("duration", 0.0)
+    
     if "segments" in raw_result and raw_result["segments"]:
         last_segment_end = max(seg.get("end", 0.0) for seg in raw_result["segments"])
         actual_duration = max(last_segment_end, actual_duration)
@@ -464,7 +485,7 @@ def _structure_transcription_output(
     
     structured_output = {
         "audio_file": str(audio_path),
-        "language": language,
+        "language": detected_language,
         "language_probability": language_prob,
         "full_text": full_text,
         "segments": segments,
@@ -597,6 +618,16 @@ def _transcribe_chunk(
         audio_chunk = audio_array[start_sample:end_sample]
         device = _get_device()
         use_fp16 = (device == "cuda" and torch.cuda.is_available())
+        # For Urdu/Hindi and other languages, condition_on_previous_text can cause repetition
+        # Only use it for English and only if previous chunk ended properly
+        use_condition = False
+        if chunk_index > 0:
+            # Only condition on previous text for English, and disable for Urdu/Hindi
+            # This prevents word repetition issues
+            detected_lang = getattr(_transcribe_chunk, '_last_language', 'en')
+            if detected_lang in ['en']:  # Only for English
+                use_condition = True
+        
         transcribe_kwargs = {
             "fp16": use_fp16,
             "verbose": False,
@@ -605,7 +636,7 @@ def _transcribe_chunk(
             "temperature": settings.WHISPER_TEMPERATURE,
             "compression_ratio_threshold": settings.WHISPER_COMPRESSION_RATIO_THRESHOLD,
             "logprob_threshold": settings.WHISPER_LOGPROB_THRESHOLD,
-            "condition_on_previous_text": (chunk_index > 0),
+            "condition_on_previous_text": use_condition,  # Disabled for Urdu/Hindi to prevent repetition
             "word_timestamps": True,  # Enable word-level timestamps
         }
         
@@ -742,6 +773,13 @@ def transcribe(
                 if chunk_idx == 0:
                     detected_language = chunk_result.get("language", "unknown")
                     language_probs = chunk_result.get("language_probs", {})
+                    # Store for use in next chunk transcription
+                    _transcribe_chunk._last_language = detected_language
+                else:
+                    # Update language if detected in later chunks
+                    chunk_lang = chunk_result.get("language", detected_language)
+                    if chunk_lang != detected_language:
+                        _transcribe_chunk._last_language = chunk_lang
                 
                 # Memory management between chunks
                 if chunk_idx < len(chunks) - 1: 
@@ -785,6 +823,12 @@ def transcribe(
             use_fp16 = (device == "cuda" and torch.cuda.is_available())
 
             # CPU Optimization: Prepare transcribe parameters
+            # For Urdu/Hindi, disable condition_on_previous_text to prevent repetition
+            detected_lang = None
+            if video_metadata:
+                # Try to detect language from metadata or use default
+                detected_lang = video_metadata.get("language", "en")
+            
             transcribe_kwargs = {
                 "fp16": use_fp16,
                 "verbose": False,
@@ -793,6 +837,7 @@ def transcribe(
                 "temperature": settings.WHISPER_TEMPERATURE,
                 "compression_ratio_threshold": settings.WHISPER_COMPRESSION_RATIO_THRESHOLD,
                 "logprob_threshold": settings.WHISPER_LOGPROB_THRESHOLD,
+                "condition_on_previous_text": False,  # Disabled to prevent word repetition
                 "word_timestamps": True,  # Enable word-level timestamps
             }
             
