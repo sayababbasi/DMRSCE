@@ -12,7 +12,7 @@ logger = get_logger()
 
 @dataclass
 class AudioQuality:
-    """Audio quality metrics."""
+    # Audio quality metrics
     sample_rate: int
     channels: int
     bitrate: Optional[int] = None
@@ -20,8 +20,7 @@ class AudioQuality:
     file_size_mb: Optional[float] = None
 
 def _verify_ffmpeg(ffmpeg_path: Optional[str] = None) -> str:
-    """Check if FFmpeg is installed and return its path."""
-    # First check if path is provided in settings
+    # Check if FFmpeg is installed
     if ffmpeg_path:
         if Path(ffmpeg_path).exists():
             logger.debug("Using FFmpeg from settings: %s", ffmpeg_path)
@@ -49,7 +48,7 @@ def _verify_ffmpeg(ffmpeg_path: Optional[str] = None) -> str:
     )
 
 def _verify_ffmpeg_version(ffmpeg_path: str) -> None:
-    """Check FFmpeg version."""
+    # Check FFmpeg version
     try:
         result = subprocess.run(
             [ffmpeg_path, "-version"],
@@ -65,15 +64,7 @@ def _verify_ffmpeg_version(ffmpeg_path: str) -> None:
         logger.debug("Couldn't get FFmpeg version")
 
 def get_audio_info(input_file: Path) -> AudioQuality:
-    """
-    Get audio file information using FFprobe.
-
-    Args:
-        input_file: Path to audio file
-
-    Returns:
-        AudioQuality object with audio metrics
-    """
+    # Get audio file info using FFprobe
     ffmpeg_path = _verify_ffmpeg(settings.ffmpeg_path)
     ffprobe_path = str(ffmpeg_path).replace("ffmpeg", "ffprobe")
 
@@ -154,16 +145,7 @@ def get_audio_info(input_file: Path) -> AudioQuality:
         )
 
 def check_audio_quality(input_file: Path, min_sample_rate: int = 16000) -> Dict[str, Any]:
-    """
-    Check audio quality and return quality report.
-
-    Args:
-        input_file: Path to audio file
-        min_sample_rate: Minimum acceptable sample rate
-
-    Returns:
-        Dictionary with quality check results
-    """
+    # Check audio quality and return report
     info = get_audio_info(input_file)
 
     quality_report = {
@@ -209,24 +191,7 @@ def extract_wav(
     normalize: bool = False,
     progress_callback: Optional[Callable[[float], None]] = None
 ) -> Path:
-    """
-    Convert audio file to WAV format using FFmpeg.
-
-    Args:
-        input_file: Input audio file path
-        output_file: Output WAV file path
-        sample_rate: Target sample rate (default: 16000 Hz for Whisper)
-        channels: Number of channels (1=mono, 2=stereo, default: 1)
-        normalize: Whether to normalize audio levels
-        progress_callback: Optional callback function for progress (0.0 to 1.0)
-
-    Returns:
-        Path to output WAV file
-
-    Raises:
-        FileNotFoundError: If input file doesn't exist
-        RuntimeError: If conversion fails
-    """
+    # Convert audio to WAV format using FFmpeg
     logger.info("Converting audio: %s -> %s", input_file.name, output_file.name)
 
     # Check if input file exists
@@ -328,23 +293,7 @@ def extract_wav_batch(
     normalize: bool = False,
     progress_callback: Optional[Callable[[int, int], None]] = None
 ) -> List[Path]:
-    """
-    Convert multiple audio files to WAV format (batch processing).
-
-    Args:
-        input_files: List of input audio file paths
-        output_dir: Directory to save output WAV files
-        sample_rate: Target sample rate (default: 16000 Hz)
-        channels: Number of channels (1=mono, 2=stereo, default: 1)
-        normalize: Whether to normalize audio levels
-        progress_callback: Optional callback function(current_index, total_count)
-
-    Returns:
-        List of paths to output WAV files
-
-    Raises:
-        RuntimeError: If batch processing fails
-    """
+    # Batch convert audio files to WAV
     logger.info("Starting batch conversion: %d files", len(input_files))
 
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -390,10 +339,5 @@ def extract_wav_batch(
     return output_files
 
 def get_supported_formats() -> List[str]:
-    """
-    Get list of supported audio formats.
-
-    Returns:
-        List of supported file extensions
-    """
+    # Get list of supported audio formats
     return ['.mp4', '.webm', '.m4a', '.mp3', '.wav', '.ogg', '.flac', '.aac']
