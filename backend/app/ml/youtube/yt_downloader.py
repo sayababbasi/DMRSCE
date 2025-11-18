@@ -9,7 +9,7 @@ from app.core.utils import get_logger
 logger = get_logger()
 
 def _validate_youtube_url(url: str) -> bool:
-    """Check if the URL is a valid YouTube URL."""
+    # Validate YouTube URL
     if not url or not isinstance(url, str):
         return False
 
@@ -20,19 +20,7 @@ def _validate_youtube_url(url: str) -> bool:
     return bool(youtube_pattern.match(url.strip()))
 
 def get_video_info(url: str) -> Dict[str, Any]:
-    """
-    Get YouTube video information without downloading using yt-dlp.
-
-    Args:
-        url: YouTube video URL
-
-    Returns:
-        Dictionary with video information (title, length, author, etc.)
-
-    Raises:
-        ValueError: If URL is invalid
-        RuntimeError: If video is unavailable
-    """
+    # Get video metadata without downloading
     if not _validate_youtube_url(url):
         logger.error("Invalid YouTube URL: %s", url)
         raise ValueError(f"Invalid YouTube URL: {url}")

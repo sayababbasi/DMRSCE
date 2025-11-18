@@ -1,17 +1,3 @@
-"""
-Complete Pipeline Test: Day 1 to Day 5 Combined
-==============================================
-
-Yeh test file Day 1 se Day 5 tak sab kuch test karti hai:
-- Day 1: Environment & Models Check
-- Day 2: YouTube Download & Audio Extraction
-- Day 3: Whisper Transcription
-- Day 4: Database Integration
-- Day 5: Transcript Chunking & Complete Pipeline
-
-Test Video: https://youtu.be/E0rrC89KX-Y?si=QnU9sX-45BRftDj0
-"""
-
 import sys
 import os
 import time
@@ -41,10 +27,12 @@ from app.ml.youtube.yt_pipeline import process_video
 from app.ml.youtube.yt_downloader import _validate_youtube_url
 from app.ml.speech.whisper_infer import transcribe, get_model_info, clear_model_cache
 from app.ml.youtube.transcript_chunker import chunk_transcript
+from app.ml.youtube.text_cleaner import clean_chunks
+from app.ml.embeddings.embedder import generate_chunk_embeddings
 from app.db.postgres import get_db, init_db
 from app.db.models import (
     User, YouTubeVideo, YouTubeAudioFile, 
-    YouTubeTranscript, YouTubeTranscriptChunk
+    YouTubeTranscript, YouTubeTranscriptChunk, YouTubeEmbedding
 )
 from app.core.utils import get_logger
 from app.core.config import get_settings
@@ -52,8 +40,8 @@ from app.core.config import get_settings
 logger = get_logger()
 settings = get_settings()
 
-TEST_VIDEO_URL = "https://youtube.com/shorts/jwdHpDmH1qU?si=m3zN2vcqwZD4o1RH"
-FALLBACK_VIDEO_URL = "https://youtube.com/shorts/jwdHpDmH1qU?si=m3zN2vcqwZD4o1RH" 
+TEST_VIDEO_URL = "https://youtube.com/shorts/0spgPLrhBw8?si=nMCu7n7D5W8zIIZc"
+FALLBACK_VIDEO_URL = "https://youtube.com/shorts/0spgPLrhBw8?si=nMCu7n7D5W8zIIZc" 
 
 results = {
     "day1_env": {},
@@ -201,8 +189,10 @@ def test_day3_transcription():
     # 1. Model Loading
     print_section("1. Whisper Model Loading")
     try:
-        model_info = get_model_info()
-        if model_info.get("loaded"):
+        from app.ml.speech.whisper_infer import _load_whisper_model
+        model = _load_whisper_model()
+        if model is not None:
+            model_info = get_model_info()
             print(f"[OK] Model loaded: {model_info.get('size', 'unknown')}")
             print(f"  Device: {model_info.get('device', 'unknown')}")
             day3_results["model_loading"] = True
@@ -439,13 +429,18 @@ def test_complete_pipeline():
             pipeline_results["transcription"] = False
             return False
         
+        detected_language = transcript.get('language', 'unknown')
+        language_prob = transcript.get('language_probability', 0.0)
+        
         print(f"[OK] Transcription completed in {transcription_time:.2f}s")
-        print(f"  Language: {transcript.get('language', 'unknown')}")
+        print(f"  Language: {detected_language} (confidence: {language_prob:.2%})")
         print(f"  Segments: {len(segments)}")
         print(f"  Full text length: {len(transcript.get('full_text', ''))} chars")
         pipeline_results["transcription"] = True
         pipeline_results["transcription_time"] = transcription_time
         pipeline_results["segments_count"] = len(segments)
+        pipeline_results["detected_language"] = detected_language
+        pipeline_results["language_probability"] = language_prob
         
         # Check timestamp alignment
         alignment = transcript.get("metadata", {}).get("timestamp_alignment", {})
@@ -453,6 +448,49 @@ def test_complete_pipeline():
             print(f"  Timestamp alignment: [OK]")
         else:
             print(f"  Timestamp alignment: [WARN] {alignment.get('issues', [])}")
+        
+        # STEP 2.5: Check for Word Repetition (NEW TEST)
+        print_section("Step 2.5: Word Repetition Check")
+        full_text = transcript.get('full_text', '')
+        words = full_text.split()
+        
+        # Check for repeated words/phrases (common issue with condition_on_previous_text)
+        repetition_count = 0
+        repetition_examples = []
+        
+        for i in range(len(words) - 2):
+            # Check for 3+ consecutive repeated words
+            if words[i] == words[i+1] == words[i+2]:
+                repetition_count += 1
+                if len(repetition_examples) < 3:
+                    repetition_examples.append(f"...{words[i]} {words[i+1]} {words[i+2]}...")
+        
+        if repetition_count == 0:
+            print(f"[OK] No word repetition detected")
+            pipeline_results["word_repetition"] = True
+        else:
+            print(f"[WARN] Found {repetition_count} instances of word repetition")
+            print(f"  Examples: {repetition_examples[:3]}")
+            pipeline_results["word_repetition"] = False
+        
+        # Check for Urdu/Hindi language detection
+        if detected_language in ['ur', 'hi']:
+            print(f"[OK] Urdu/Hindi language detected correctly")
+            pipeline_results["urdu_hindi_detection"] = True
+            
+            # Check if text contains Urdu/Hindi characters
+            has_urdu_chars = any('\u0600' <= char <= '\u06FF' for char in full_text)
+            has_hindi_chars = any('\u0900' <= char <= '\u097F' for char in full_text)
+            
+            if detected_language == 'ur' and has_urdu_chars:
+                print(f"  [OK] Urdu script detected in text")
+            elif detected_language == 'hi' and has_hindi_chars:
+                print(f"  [OK] Hindi script detected in text")
+            else:
+                print(f"  [WARN] Language detected as {detected_language} but script not found")
+                pipeline_results["urdu_hindi_detection"] = False
+        else:
+            pipeline_results["urdu_hindi_detection"] = "N/A"
         
         # STEP 3: Chunk Transcript
         print_section("Step 3: Chunk Transcript")
@@ -489,13 +527,91 @@ def test_complete_pipeline():
         pipeline_results["chunking_time"] = chunking_time
         pipeline_results["chunks_count"] = len(chunks)
         
+        # STEP 3.5: Text Cleaning & Embedding Generation
+        print_section("Step 3.5: Text Cleaning & Embedding Generation")
+        detected_language = transcript.get("language", "en")
+        
+        # Test Roman Urdu detection
+        from app.ml.youtube.text_cleaner import detect_roman_urdu
+        sample_text = chunks[0].get("text", "") if chunks else ""
+        is_roman_urdu = detect_roman_urdu(sample_text)
+        
+        if is_roman_urdu:
+            print(f"[OK] Roman Urdu detected in sample text")
+            pipeline_results["roman_urdu_detection"] = True
+        else:
+            pipeline_results["roman_urdu_detection"] = False
+        
+        start_time = time.time()
+        cleaned_chunks = clean_chunks(chunks, language=detected_language)
+        cleaning_time = time.time() - start_time
+        
+        print(f"[OK] Text cleaning completed in {cleaning_time:.2f}s")
+        print(f"  Language: {detected_language}")
+        print(f"  Chunks cleaned: {len(cleaned_chunks)}")
+        
+        # Compare original vs cleaned text length
+        if chunks and cleaned_chunks:
+            original_len = sum(len(c.get("text", "")) for c in chunks)
+            cleaned_len = sum(len(c.get("text", "")) for c in cleaned_chunks)
+            reduction = ((original_len - cleaned_len) / original_len * 100) if original_len > 0 else 0
+            print(f"  Text reduction: {reduction:.1f}% (removed fillers/noise)")
+        
+        start_time = time.time()
+        def progress_callback(current: int, total: int):
+            if current % 10 == 0 or current == total:
+                print(f"  Embedding progress: {current}/{total} chunks")
+        
+        chunks_with_embeddings = generate_chunk_embeddings(
+            chunks=cleaned_chunks,
+            batch_size=32,
+            progress_callback=progress_callback,
+            memory_efficient=True
+        )
+        embedding_time = time.time() - start_time
+        
+        if not chunks_with_embeddings:
+            print("[FAIL] No embeddings generated")
+            pipeline_results["embedding"] = False
+            return False
+        
+        embedding_dimension = chunks_with_embeddings[0].get("embedding_dimension", 384)
+        has_embeddings = all("embedding" in chunk for chunk in chunks_with_embeddings)
+        
+        if not has_embeddings:
+            print("[FAIL] Embeddings not found in chunks")
+            pipeline_results["embedding"] = False
+            return False
+        
+        print(f"[OK] Embedding generation completed in {embedding_time:.2f}s")
+        print(f"  Total embeddings: {len(chunks_with_embeddings)}")
+        print(f"  Embedding dimension: {embedding_dimension}")
+        pipeline_results["embedding"] = True
+        pipeline_results["embedding_time"] = embedding_time
+        pipeline_results["embedding_dimension"] = embedding_dimension
+        
         # STEP 4: Save Chunks to Database
         print_section("Step 4: Save Chunks to Database")
         db.query(YouTubeTranscriptChunk).filter(
             YouTubeTranscriptChunk.video_id == video_record.id
         ).delete()
         
-        for chunk in chunks:
+        import pickle
+        import numpy as np
+        
+        embedding_model = settings.embedding_model
+        embedding_dimension = chunks_with_embeddings[0].get("embedding_dimension", 384) if chunks_with_embeddings else 384
+        
+        for chunk in chunks_with_embeddings:
+            embedding_array = chunk.get("embedding")
+            embedding_bytes = None
+            
+            if embedding_array is not None:
+                if isinstance(embedding_array, np.ndarray):
+                    embedding_bytes = pickle.dumps(embedding_array)
+                else:
+                    embedding_bytes = pickle.dumps(np.array(embedding_array))
+            
             db.add(
                 YouTubeTranscriptChunk(
                     video_id=video_record.id,
@@ -511,17 +627,123 @@ def test_complete_pipeline():
                     num_segments=chunk["num_segments"],
                     avg_confidence=chunk.get("avg_confidence"),
                     segment_indices=json.dumps(chunk.get("segment_indices", [])),
+                    embedding=embedding_bytes,
+                    embedding_model=embedding_model,
+                    embedding_dimension=embedding_dimension,
                 )
             )
         
-        video_record.total_chunks = len(chunks)
+        video_record.total_chunks = len(chunks_with_embeddings)
         video_record.chunk_strategy = "hybrid"
         db.commit()
         
         print(f"[OK] Chunks saved to database")
         print(f"  Video total_chunks: {video_record.total_chunks}")
         print(f"  Video chunk_strategy: {video_record.chunk_strategy}")
+        print(f"  Embeddings generated: {len(chunks_with_embeddings)}")
+        print(f"  Embedding dimension: {embedding_dimension}")
+        print(f"  Embedding model: {embedding_model}")
+        
+        saved_chunks = db.query(YouTubeTranscriptChunk).filter(
+            YouTubeTranscriptChunk.video_id == video_record.id
+        ).all()
+        
+        chunks_with_embeddings_saved = sum(1 for c in saved_chunks if c.embedding is not None)
+        print(f"  Chunks with embeddings saved: {chunks_with_embeddings_saved}/{len(saved_chunks)}")
+        
         pipeline_results["database_save"] = True
+        pipeline_results["embeddings_saved"] = chunks_with_embeddings_saved
+        
+        # STEP 4.5: Save Embeddings to YouTubeEmbedding Table (NEW)
+        print_section("Step 4.5: Save Embeddings to YouTubeEmbedding Table")
+        
+        # Get all transcripts for this video
+        transcripts = db.query(YouTubeTranscript).filter(
+            YouTubeTranscript.video_id == video_record.id
+        ).order_by(YouTubeTranscript.segment_index).all()
+        
+        # Create a mapping of segment_index to transcript
+        transcript_map = {t.segment_index: t for t in transcripts}
+        
+        embedding_saved_count = 0
+        embedding_error_count = 0
+        
+        # Save embeddings for chunks that correspond to transcript segments
+        for chunk in chunks_with_embeddings:
+            embedding_array = chunk.get("embedding")
+            if embedding_array is None:
+                continue
+            
+            # Get segment indices for this chunk
+            segment_indices = chunk.get("segment_indices", [])
+            if not segment_indices:
+                # If no segment indices, try to match by time range
+                chunk_start = chunk.get("start_time", 0)
+                chunk_end = chunk.get("end_time", 0)
+                segment_indices = [
+                    t.segment_index for t in transcripts
+                    if t.start_time >= chunk_start and t.end_time <= chunk_end
+                ]
+            
+            # Save embedding for each segment in this chunk
+            for seg_idx in segment_indices[:1]:  # Only save for first segment to avoid duplicates
+                if seg_idx not in transcript_map:
+                    continue
+                
+                transcript = transcript_map[seg_idx]
+                
+                # Check if embedding already exists
+                existing_embedding = db.query(YouTubeEmbedding).filter(
+                    YouTubeEmbedding.transcript_id == transcript.id
+                ).first()
+                
+                if existing_embedding:
+                    # Update existing embedding
+                    try:
+                        qdrant_point_id = f"video_{video_record.id}_transcript_{transcript.id}"
+                        existing_embedding.qdrant_point_id = qdrant_point_id
+                        existing_embedding.embedding_model = embedding_model
+                        existing_embedding.embedding_dimension = embedding_dimension
+                        # similarity_score will be calculated during query/search operations
+                        # For now, set to None (will be updated when query is performed)
+                        existing_embedding.similarity_score = None
+                        embedding_saved_count += 1
+                    except Exception as e:
+                        embedding_error_count += 1
+                        logger.warning(f"Failed to update embedding for transcript {transcript.id}: {e}")
+                else:
+                    # Create new embedding record
+                    try:
+                        qdrant_point_id = f"video_{video_record.id}_transcript_{transcript.id}"
+                        embedding_record = YouTubeEmbedding(
+                            video_id=video_record.id,
+                            transcript_id=transcript.id,
+                            qdrant_point_id=qdrant_point_id,
+                            qdrant_collection="youtube_transcripts",
+                            embedding_model=embedding_model,
+                            embedding_dimension=embedding_dimension,
+                            # similarity_score will be calculated during query/search operations
+                            # For now, set to None (will be updated when query is performed)
+                            similarity_score=None,
+                        )
+                        db.add(embedding_record)
+                        embedding_saved_count += 1
+                    except Exception as e:
+                        embedding_error_count += 1
+                        logger.warning(f"Failed to save embedding for transcript {transcript.id}: {e}")
+        
+        db.commit()
+        
+        if embedding_saved_count > 0:
+            print(f"[OK] Saved {embedding_saved_count} embeddings to YouTubeEmbedding table")
+            pipeline_results["youtube_embedding_saved"] = embedding_saved_count
+        else:
+            print(f"[WARN] No embeddings saved to YouTubeEmbedding table")
+            pipeline_results["youtube_embedding_saved"] = 0
+        
+        if embedding_error_count > 0:
+            print(f"[WARN] Failed to save {embedding_error_count} embeddings")
+            pipeline_results["youtube_embedding_errors"] = embedding_error_count
         
         # STEP 5: Verify Database
         print_section("Step 5: Verify Database Records")
@@ -539,32 +761,100 @@ def test_complete_pipeline():
             YouTubeTranscriptChunk.video_id == video_record.id
         ).all()
         
+        # NEW: Check YouTubeEmbedding table
+        embeddings = db.query(YouTubeEmbedding).filter(
+            YouTubeEmbedding.video_id == video_record.id
+        ).all()
+        
+        chunks_with_embeddings_count = 0
+        chunks_with_model_count = 0
+        try:
+            chunks_with_embeddings_count = sum(1 for c in db_chunks if c.embedding is not None)
+            chunks_with_model_count = sum(1 for c in db_chunks if c.embedding_model is not None)
+        except Exception as e:
+            logger.warning(f"Could not check embeddings in database: {e}")
+            logger.info("This might mean embedding columns don't exist yet. They will be created automatically.")
+        
         print(f"[OK] Database verification:")
         print(f"  Video record: {video_record.id}")
         print(f"  Audio files: {len(audio_files)}")
         print(f"  Transcript segments: {len(transcripts)}")
         print(f"  Transcript chunks: {len(db_chunks)}")
-        print(f"  Is downloaded: {video_record.is_downloaded}")
-        print(f"  Is transcribed: {video_record.is_transcribed}")
-        print(f"  Total segments: {video_record.total_segments}")
-        print(f"  Total chunks: {video_record.total_chunks}")
+        if chunks_with_embeddings_count > 0:
+            print(f"  Chunks with embeddings: {chunks_with_embeddings_count}/{len(db_chunks)}")
+            print(f"  Chunks with embedding_model: {chunks_with_model_count}/{len(db_chunks)}")
+        
+        # NEW: YouTubeEmbedding table verification
+        print(f"\n  YouTubeEmbedding table:")
+        if len(embeddings) > 0:
+            print(f"    [OK] {len(embeddings)} embeddings found in YouTubeEmbedding table")
+            print(f"    Sample qdrant_point_id: {embeddings[0].qdrant_point_id}")
+            print(f"    Embedding model: {embeddings[0].embedding_model}")
+            print(f"    Embedding dimension: {embeddings[0].embedding_dimension}")
+            pipeline_results["youtube_embedding_table"] = True
+        else:
+            print(f"    [FAIL] No embeddings found in YouTubeEmbedding table")
+            print(f"    [INFO] This might be because embeddings are saved to chunks only")
+            pipeline_results["youtube_embedding_table"] = False
+        
+        print(f"\n  Video status:")
+        print(f"    Is downloaded: {video_record.is_downloaded}")
+        print(f"    Is transcribed: {video_record.is_transcribed}")
+        print(f"    Total segments: {video_record.total_segments}")
+        print(f"    Total chunks: {video_record.total_chunks}")
         
         pipeline_results["verification"] = True
+        pipeline_results["embeddings_in_table"] = len(embeddings)
         
         # Sample chunk preview
-        if chunks:
+        if chunks_with_embeddings:
             print_section("Sample Chunk Preview")
-            sample = chunks[0]
+            sample = chunks_with_embeddings[0]
+            has_embedding = "embedding" in sample
             print(f"  Chunk 0: [{sample['start_time']:.2f}s - {sample['end_time']:.2f}s]")
             print(f"  Duration: {sample['duration']:.2f}s")
             print(f"  Text: {_safe_console(sample['text'][:100])}...")
             print(f"  Segments: {sample['num_segments']}")
+            print(f"  Has Embedding: {has_embedding}")
+            if has_embedding:
+                emb_shape = sample['embedding'].shape if hasattr(sample['embedding'], 'shape') else 'array'
+                print(f"  Embedding Shape: {emb_shape}")
+        
+        # STEP 6: Additional Quality Checks
+        print_section("Step 6: Quality Checks")
+        
+        quality_checks = {}
+        
+        # Check 1: Word repetition (already done above)
+        quality_checks["no_word_repetition"] = pipeline_results.get("word_repetition", False)
+        
+        # Check 2: Language detection accuracy
+        if detected_language in ['ur', 'hi']:
+            quality_checks["language_detection"] = pipeline_results.get("urdu_hindi_detection", False)
+        else:
+            quality_checks["language_detection"] = True  # Not applicable
+        
+        # Check 3: Embeddings in YouTubeEmbedding table
+        quality_checks["embeddings_saved"] = pipeline_results.get("youtube_embedding_table", False)
+        
+        # Check 4: All chunks have embeddings
+        all_chunks_have_embeddings = chunks_with_embeddings_count == len(db_chunks) if db_chunks else False
+        quality_checks["all_chunks_embedded"] = all_chunks_have_embeddings
+        
+        print(f"[OK] Quality checks:")
+        print(f"  No word repetition: {'[OK]' if quality_checks['no_word_repetition'] else '[WARN]'}")
+        print(f"  Language detection: {'[OK]' if quality_checks['language_detection'] else '[WARN]'}")
+        print(f"  Embeddings in table: {'[OK]' if quality_checks['embeddings_saved'] else '[WARN]'}")
+        print(f"  All chunks embedded: {'[OK]' if quality_checks['all_chunks_embedded'] else '[WARN]'}")
+        
+        pipeline_results["quality_checks"] = quality_checks
         
         results["complete_pipeline"] = pipeline_results
         return all([
             pipeline_results.get("download", False),
             pipeline_results.get("transcription", False),
             pipeline_results.get("chunking", False),
+            pipeline_results.get("embedding", False),
             pipeline_results.get("database_save", False),
             pipeline_results.get("verification", False)
         ])
@@ -657,10 +947,39 @@ def main():
         print(f"  Download: {'[OK]' if pipeline.get('download') else '[FAIL]'} ({pipeline.get('download_time', 0):.2f}s)")
         print(f"  Transcription: {'[OK]' if pipeline.get('transcription') else '[FAIL]'} ({pipeline.get('transcription_time', 0):.2f}s)")
         print(f"  Chunking: {'[OK]' if pipeline.get('chunking') else '[FAIL]'} ({pipeline.get('chunking_time', 0):.2f}s)")
+        print(f"  Embedding: {'[OK]' if pipeline.get('embedding') else '[FAIL]'} ({pipeline.get('embedding_time', 0):.2f}s)")
         print(f"  Database Save: {'[OK]' if pipeline.get('database_save') else '[FAIL]'}")
         print(f"  Verification: {'[OK]' if pipeline.get('verification') else '[FAIL]'}")
         print(f"\n  Total Segments: {pipeline.get('segments_count', 0)}")
         print(f"  Total Chunks: {pipeline.get('chunks_count', 0)}")
+        if pipeline.get('embedding_dimension'):
+            print(f"  Embedding Dimension: {pipeline.get('embedding_dimension')}")
+        
+        # NEW: Quality checks summary
+        print(f"\n  Quality Checks:")
+        quality = pipeline.get('quality_checks', {})
+        print(f"    Word Repetition: {'[OK]' if quality.get('no_word_repetition') else '[WARN]'}")
+        print(f"    Language Detection: {'[OK]' if quality.get('language_detection') else '[WARN]'}")
+        print(f"    Embeddings in Table: {'[OK]' if quality.get('embeddings_saved') else '[WARN]'}")
+        print(f"    All Chunks Embedded: {'[OK]' if quality.get('all_chunks_embedded') else '[WARN]'}")
+        
+        # Language info
+        if pipeline.get('detected_language'):
+            print(f"\n  Language Info:")
+            print(f"    Detected: {pipeline.get('detected_language')}")
+            print(f"    Confidence: {pipeline.get('language_probability', 0):.2%}")
+            if pipeline.get('urdu_hindi_detection') is True:
+                print(f"    Urdu/Hindi Detection: [OK]")
+            elif pipeline.get('urdu_hindi_detection') is False:
+                print(f"    Urdu/Hindi Detection: [WARN]")
+        
+        # Embedding table info
+        if pipeline.get('youtube_embedding_saved', 0) > 0:
+            print(f"\n  YouTubeEmbedding Table: [OK] {pipeline.get('youtube_embedding_saved')} records saved")
+        elif pipeline.get('embeddings_in_table', 0) > 0:
+            print(f"\n  YouTubeEmbedding Table: [OK] {pipeline.get('embeddings_in_table')} records")
+        else:
+            print(f"\n  YouTubeEmbedding Table: [WARN] No records found")
     else:
         print(f"  [FAIL] Pipeline error: {pipeline.get('error', 'Unknown')}")
     
