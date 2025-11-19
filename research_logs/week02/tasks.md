@@ -35,6 +35,32 @@ Contributor: **Bilal Waleed**
    - Implement query endpoint with similarity scoring
    - Add summarization functionality
 
+## Day 7 – 2025-11-19
+Contributor: **Bilal Waleed**
+
+### 1. Tasks Completed:
+   - **Qdrant Vector Database Setup:** Implemented Qdrant client with connection pooling, HNSW indexing, and in-memory fallback
+   - **Qdrant Test Suite:** Created comprehensive test script (`test_qdrant_setup.py`) with 4 test cases (all passed)
+   - **Complete Pipeline Integration:** Added Qdrant indexing step to complete pipeline test.
+   - **Foreign Key Fix:** Fixed database constraint issue by deleting embeddings before transcripts in `whisper_infer.py`
+
+### 2. Technical Learnings:
+   - **Qdrant Setup:** Qdrant client supports both server mode and in-memory mode for testing
+   - **HNSW Indexing:** Enabled HNSW indexing (m=16, ef_construct=100) for fast similarity search
+   - **Connection Pooling:** Implemented retry logic and health checks for robust connections
+   - **Metadata Schema:** Proper payload structure with video_id, chunk_id, timestamps, and text for search
+
+### 3. Testing Logs:
+   - See `testing-results.md` for detailed test results
+   - All Day 7 Qdrant tests PASSED (4/4)
+   - Complete pipeline test successful with Qdrant indexing
+
+### 4. Problems Identified & Fixes:
+   - **Foreign Key Constraint:** Fixed by deleting `YouTubeEmbedding` records before `YouTubeTranscript` deletion
+   - **Qdrant Server Unavailable:** Implemented automatic fallback to in-memory mode for testing
+   - **Connection Pooling Test (5/6 → 6/6):** Fixed by implementing shared instance reuse for in-memory mode to maintain collection state across tests
+   - **Cleanup Error:** Fixed point deletion error handling by checking point existence before deletion
+
 
 # Week2– Developer 1 (PDF+ RAG)
 

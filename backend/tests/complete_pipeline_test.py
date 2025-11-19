@@ -34,14 +34,15 @@ from app.db.models import (
     User, YouTubeVideo, YouTubeAudioFile, 
     YouTubeTranscript, YouTubeTranscriptChunk, YouTubeEmbedding
 )
+from app.db.qdrant_client import QdrantVectorStore
 from app.core.utils import get_logger
 from app.core.config import get_settings
 
 logger = get_logger()
 settings = get_settings()
 
-TEST_VIDEO_URL = "https://youtube.com/shorts/0spgPLrhBw8?si=nMCu7n7D5W8zIIZc"
-FALLBACK_VIDEO_URL = "https://youtube.com/shorts/0spgPLrhBw8?si=nMCu7n7D5W8zIIZc" 
+TEST_VIDEO_URL = "https://youtube.com/shorts/HYMNqp5Krv0?si=2244SZBeFE6NydtN"
+FALLBACK_VIDEO_URL = "https://youtube.com/shorts/HYMNqp5Krv0?si=2244SZBeFE6NydtN" 
 
 results = {
     "day1_env": {},
@@ -745,6 +746,107 @@ def test_complete_pipeline():
             print(f"[WARN] Failed to save {embedding_error_count} embeddings")
             pipeline_results["youtube_embedding_errors"] = embedding_error_count
         
+        # STEP 4.6: Index Chunks to Qdrant Vector Database (NEW - Day 8)
+        print_section("Step 4.6: Index Chunks to Qdrant Vector Database")
+        
+        try:
+            # Initialize Qdrant vector store
+            vector_store = QdrantVectorStore(use_memory=False)
+            
+            # Check connection
+            health = vector_store.health_check()
+            if health['status'] != 'healthy':
+                # Fallback to in-memory mode if server not available
+                print(f"[WARN] Qdrant server not available, using in-memory mode")
+                vector_store = QdrantVectorStore(use_memory=True)
+                health = vector_store.health_check()
+            
+            print(f"[OK] Qdrant connection: {health['status']}")
+            print(f"  Mode: {'In-Memory' if vector_store.use_memory else 'Server'}")
+            print(f"  Collection: {vector_store.collection_name}")
+            
+            # Prepare video metadata for indexing
+            video_metadata = {
+                "youtube_video_id": video_record.video_id,
+                "title": video_record.title,
+                "channel_name": video_record.channel_name
+            }
+            
+            # Index chunks to Qdrant
+            start_time = time.time()
+            indexing_result = vector_store.index_youtube_chunks(
+                chunks=chunks_with_embeddings,
+                video_metadata=video_metadata,
+                batch_size=50
+            )
+            indexing_time = time.time() - start_time
+            
+            indexed_count = indexing_result.get("indexed_count", 0)
+            failed_count = indexing_result.get("failed_count", 0)
+            total_chunks = indexing_result.get("total_chunks", len(chunks_with_embeddings))
+            
+            if indexed_count > 0:
+                print(f"[OK] Qdrant indexing completed in {indexing_time:.2f}s")
+                print(f"  Indexed: {indexed_count}/{total_chunks} chunks")
+                print(f"  Failed: {failed_count}")
+                pipeline_results["qdrant_indexing"] = True
+                pipeline_results["qdrant_indexing_time"] = indexing_time
+                pipeline_results["qdrant_indexed_count"] = indexed_count
+                pipeline_results["qdrant_failed_count"] = failed_count
+                
+                # Test search functionality
+                print("\n  Testing Qdrant search functionality...")
+                try:
+                    # Use first chunk's embedding as query
+                    query_embedding = chunks_with_embeddings[0].get("embedding")
+                    if query_embedding is not None:
+                        search_results = vector_store.search(
+                            query_vector=query_embedding,
+                            limit=5,
+                            filter_conditions={"video_id": video_record.id}
+                        )
+                        
+                        if search_results:
+                            print(f"  [OK] Search test successful: {len(search_results)} results")
+                            print(f"    Top result score: {search_results[0]['score']:.4f}")
+                            print(f"    Top result chunk_id: {search_results[0]['payload'].get('chunk_id', 'N/A')}")
+                            pipeline_results["qdrant_search"] = True
+                        else:
+                            print(f"  [WARN] Search returned no results")
+                            pipeline_results["qdrant_search"] = False
+                    else:
+                        print(f"  [WARN] No embedding available for search test")
+                        pipeline_results["qdrant_search"] = False
+                except Exception as e:
+                    print(f"  [WARN] Search test failed: {str(e)}")
+                    pipeline_results["qdrant_search"] = False
+                
+                # Get collection info
+                try:
+                    collection_info = vector_store.get_collection_info()
+                    print(f"\n  Collection Info:")
+                    print(f"    Points count: {collection_info.get('points_count', 0)}")
+                    print(f"    Status: {collection_info.get('status', 'unknown')}")
+                    print(f"    Vector size: {collection_info.get('config', {}).get('vector_size', 'unknown')}")
+                    pipeline_results["qdrant_collection_info"] = collection_info
+                except Exception as e:
+                    print(f"  [WARN] Could not get collection info: {str(e)}")
+            else:
+                print(f"[FAIL] Qdrant indexing failed: {indexing_result.get('errors', [])}")
+                pipeline_results["qdrant_indexing"] = False
+                pipeline_results["qdrant_indexing_time"] = indexing_time
+                pipeline_results["qdrant_indexed_count"] = 0
+                pipeline_results["qdrant_failed_count"] = failed_count
+            
+            # Close vector store connection
+            vector_store.close()
+            
+        except Exception as e:
+            print(f"[WARN] Qdrant indexing error: {str(e)}")
+            logger.warning(f"Qdrant indexing failed: {str(e)}")
+            pipeline_results["qdrant_indexing"] = False
+            pipeline_results["qdrant_error"] = str(e)
+        
         # STEP 5: Verify Database
         print_section("Step 5: Verify Database Records")
         db.refresh(video_record)
@@ -857,6 +959,7 @@ def test_complete_pipeline():
             pipeline_results.get("embedding", False),
             pipeline_results.get("database_save", False),
             pipeline_results.get("verification", False)
+            # Note: qdrant_indexing is optional (may fail if server not available)
         ])
         
     except Exception as e:
@@ -949,6 +1052,9 @@ def main():
         print(f"  Chunking: {'[OK]' if pipeline.get('chunking') else '[FAIL]'} ({pipeline.get('chunking_time', 0):.2f}s)")
         print(f"  Embedding: {'[OK]' if pipeline.get('embedding') else '[FAIL]'} ({pipeline.get('embedding_time', 0):.2f}s)")
         print(f"  Database Save: {'[OK]' if pipeline.get('database_save') else '[FAIL]'}")
+        if pipeline.get('qdrant_indexing') is not None:
+            qdrant_status = '[OK]' if pipeline.get('qdrant_indexing') else '[WARN]'
+            print(f"  Qdrant Indexing: {qdrant_status} ({pipeline.get('qdrant_indexing_time', 0):.2f}s, {pipeline.get('qdrant_indexed_count', 0)} chunks)")
         print(f"  Verification: {'[OK]' if pipeline.get('verification') else '[FAIL]'}")
         print(f"\n  Total Segments: {pipeline.get('segments_count', 0)}")
         print(f"  Total Chunks: {pipeline.get('chunks_count', 0)}")
@@ -980,6 +1086,21 @@ def main():
             print(f"\n  YouTubeEmbedding Table: [OK] {pipeline.get('embeddings_in_table')} records")
         else:
             print(f"\n  YouTubeEmbedding Table: [WARN] No records found")
+        
+        # Qdrant info
+        if pipeline.get('qdrant_indexing') is not None:
+            print(f"\n  Qdrant Vector Database:")
+            if pipeline.get('qdrant_indexing'):
+                print(f"    [OK] {pipeline.get('qdrant_indexed_count', 0)} chunks indexed")
+                if pipeline.get('qdrant_search'):
+                    print(f"    [OK] Search functionality working")
+                if pipeline.get('qdrant_collection_info'):
+                    info = pipeline.get('qdrant_collection_info', {})
+                    print(f"    Points in collection: {info.get('points_count', 0)}")
+            else:
+                print(f"    [WARN] Indexing failed or not available")
+                if pipeline.get('qdrant_error'):
+                    print(f"    Error: {pipeline.get('qdrant_error')[:100]}")
     else:
         print(f"  [FAIL] Pipeline error: {pipeline.get('error', 'Unknown')}")
     

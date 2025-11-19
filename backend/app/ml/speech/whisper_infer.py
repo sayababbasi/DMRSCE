@@ -862,9 +862,12 @@ def transcribe(
             
             # Save transcripts to database if db session and video_id provided
             if db and video_id:
-                from app.db.models import YouTubeTranscript, YouTubeVideo
+                from app.db.models import YouTubeTranscript, YouTubeVideo, YouTubeEmbedding
                 segments = structured_output.get("segments", [])
 
+                # Delete embeddings first (foreign key constraint)
+                db.query(YouTubeEmbedding).filter(YouTubeEmbedding.video_id == video_id).delete()
+                # Then delete transcripts
                 db.query(YouTubeTranscript).filter(YouTubeTranscript.video_id == video_id).delete()
                 
                 for idx, segment in enumerate(segments):
