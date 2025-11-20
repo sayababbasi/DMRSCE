@@ -8,15 +8,7 @@ _settings = None
 _logger: Optional[logging.Logger] = None
 
 def get_logger(name: Optional[str] = None) -> logging.Logger:
-    """
-    Get or create a logger instance.
 
-    Args:
-        name: Logger name (defaults to calling module name)
-
-    Returns:
-        Configured logger instance
-    """
     global _logger
 
     if _logger is None:
@@ -34,8 +26,25 @@ def get_logger(name: Optional[str] = None) -> logging.Logger:
         if logger.handlers:
             return logger
 
-        # Create console handler
-        console_handler = logging.StreamHandler(sys.stdout)
+        # Create console handler with Unicode support
+        class UnicodeStreamHandler(logging.StreamHandler):
+            """StreamHandler that handles Unicode characters gracefully"""
+            def emit(self, record):
+                try:
+                    msg = self.format(record)
+                    stream = self.stream
+                    # Try to encode with error handling
+                    try:
+                        stream.write(msg + self.terminator)
+                    except UnicodeEncodeError:
+                        # Fallback: replace problematic characters
+                        safe_msg = msg.encode(sys.stdout.encoding or 'utf-8', errors='replace').decode(sys.stdout.encoding or 'utf-8', errors='replace')
+                        stream.write(safe_msg + self.terminator)
+                    self.flush()
+                except Exception:
+                    self.handleError(record)
+        
+        console_handler = UnicodeStreamHandler(sys.stdout)
         console_handler.setLevel(log_level)
 
         # Create formatter

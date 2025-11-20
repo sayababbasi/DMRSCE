@@ -61,6 +61,36 @@ Contributor: **Bilal Waleed**
    - **Connection Pooling Test (5/6 → 6/6):** Fixed by implementing shared instance reuse for in-memory mode to maintain collection state across tests
    - **Cleanup Error:** Fixed point deletion error handling by checking point existence before deletion
 
+## Day 8 – 2025-11-20 
+Contributor: **Bilal Waleed**
+
+### 1. Tasks Completed:
+   - **Optimized Vector Storage Service:** Created `VectorStorageService` with batch insertion, duplicate detection, and error recovery
+   - **Duplicate Detection:** Implemented video duplicate check to prevent re-processing same videos
+   - **Storage Verification:** Added automatic verification after indexing to ensure data integrity
+   - **Error Recovery:** Implemented retry mechanism with exponential backoff and individual fallback
+   - **0 Duration Transcript Fix:** Fixed invalid segments (start >= end) being saved to database
+   - **Duplicate Embedding Fix:** Fixed duplicate key violation in YouTubeEmbedding table
+
+### 2. Technical Learnings:
+   - **Batch Insertion:** Optimized batch size (100) for efficient Qdrant indexing
+   - **Duplicate Detection:** Check both database and Qdrant to verify if video already indexed
+   - **Error Recovery:** Batch fail ho to individual insertion try karta hai
+   - **Numpy Array Handling:** Proper validation before Qdrant indexing to avoid ambiguous comparisons
+
+### 3. Testing Logs:
+   - See `testing-results.md` for detailed test results
+   - All Day 8 vector storage tests PASSED
+   - Complete pipeline test successful with optimized indexing
+
+### 4. Problems Identified & Fixes:
+   - **0 Duration Transcripts:** Fixed by filtering invalid segments (duration <= 0, start >= end, empty text)
+   - **Duplicate Embedding Error:** Fixed by deleting existing embeddings before saving new ones and tracking processed transcript_ids
+   - **Numpy Array Comparison Error:** Fixed by checking `embedding is None` before numpy array validation
+   - **Qdrant Connection Warning:** Improved error message to clearly indicate server not available (expected in test)
+   - **Similarity Score NULL:** Documented that it's calculated during query/search, not indexing (expected behavior)
+   - **Multiple Chunks for Short Videos:** Explained hybrid strategy chunks by sentences, not just duration (correct behavior)
+
 
 # Week2– Developer 1 (PDF+ RAG)
 

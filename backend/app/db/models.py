@@ -99,7 +99,7 @@ class YouTubeEmbedding(Base):
     
     embedding_model = Column(String(200), nullable=False)
     embedding_dimension = Column(Integer, default=384)
-    similarity_score = Column(Float)
+    similarity_score = Column(Float)  # Calculated during query/search operations, not during indexing
     
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     

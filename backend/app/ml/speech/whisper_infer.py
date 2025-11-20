@@ -69,13 +69,7 @@ def _clean_whisper_cache(model_size: str):
 
 
 def _load_whisper_model() -> Any:
-    """
-    Load Whisper model with lazy loading and caching.
-    Thread-safe singleton pattern.
-    
-    Returns:
-        Loaded Whisper model instance
-    """
+
     global _whisper_model, _model_loaded
     
     # Double-check locking pattern for thread safety
@@ -254,15 +248,7 @@ def _load_whisper_model() -> Any:
 
 
 def _extract_word_timestamps(segment: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """
-    Extract word-level timestamps from Whisper segment if available.
-    
-    Args:
-        segment: Whisper segment dictionary
-        
-    Returns:
-        List of word-level timestamps with text, start, end times
-    """
+
     words = []
     if "words" in segment:
         for word in segment["words"]:
@@ -276,16 +262,7 @@ def _extract_word_timestamps(segment: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 def _detect_segment_boundary(segment: Dict[str, Any], next_segment: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """
-    Detect intelligent segment boundaries based on sentence breaks and pauses.
-    
-    Args:
-        segment: Current segment
-        next_segment: Next segment (if available)
-        
-    Returns:
-        Dictionary with boundary information
-    """
+
     text = segment.get("text", "").strip()
     start = segment.get("start", 0.0)
     end = segment.get("end", 0.0)
@@ -317,16 +294,7 @@ def _detect_segment_boundary(segment: Dict[str, Any], next_segment: Optional[Dic
 
 
 def _verify_timestamp_alignment(segments: List[Dict[str, Any]], audio_duration: float) -> Dict[str, Any]:
-    """
-    Verify timestamp alignment and detect any issues.
-    
-    Args:
-        segments: List of transcript segments
-        audio_duration: Total audio duration in seconds
-        
-    Returns:
-        Dictionary with alignment verification results
-    """
+
     if not segments:
         return {
             "is_valid": False,
@@ -383,19 +351,7 @@ def _structure_transcription_output(
     chunk_info: Optional[Dict[str, Any]] = None,
     video_metadata: Optional[Dict[str, Any]] = None
 ) -> Dict[str, Any]:
-    """
-    Structure Whisper transcription output into a consistent JSON format.
-    Enhanced with word-level timestamps, boundary detection, and alignment verification.
-    
-    Args:
-        raw_result: Raw Whisper transcription result
-        audio_path: Path to the audio file
-        chunk_info: Optional information about chunking if used
-        video_metadata: Optional video metadata (title, duration, etc.)
-        
-    Returns:
-        Structured transcription output with text, timestamps, confidence
-    """
+
     # Extract segments with timestamps and confidence
     segments = []
     if "segments" in raw_result:
@@ -506,18 +462,7 @@ def _chunk_audio_file(
     overlap_seconds: int = 15,
     actual_duration: Optional[float] = None
 ) -> List[Dict[str, Any]]:
-    """
-    Create chunks for long audio files with adaptive chunk sizing.
-    
-    Args:
-        audio_path: Path to audio file
-        chunk_length_seconds: Base length of each chunk in seconds
-        overlap_seconds: Overlap between chunks in seconds (to avoid cutting words)
-        actual_duration: Actual audio duration in seconds (if known, more accurate than metadata)
-        
-    Returns:
-        List of chunk information dictionaries
-    """
+
     try:
         if actual_duration is not None and actual_duration > 0:
             duration = actual_duration
@@ -591,22 +536,7 @@ def _transcribe_chunk(
     chunk_index: int,
     total_chunks: int
 ) -> Dict[str, Any]:
-    """
-    Transcribe a single chunk of audio.
-    
-    Args:
-        model: Loaded Whisper model
-        audio_path: Path to audio file (for reference)
-        audio_array: Full audio array loaded from file
-        sample_rate: Sample rate of the audio
-        start_time: Start time of chunk in seconds
-        end_time: End time of chunk in seconds (None for last chunk)
-        chunk_index: Index of this chunk
-        total_chunks: Total number of chunks
-        
-    Returns:
-        Transcription result for this chunk
-    """
+
     logger.info(
         f"Transcribing chunk {chunk_index + 1}/{total_chunks} "
         f"({start_time:.1f}s - {end_time or 'end'}s)"
@@ -673,27 +603,7 @@ def transcribe(
     video_id: Optional[int] = None,
     video_metadata: Optional[Dict[str, Any]] = None
 ) -> Dict[str, Any]:
-    """
-    Transcribe audio file using Whisper ASR.
-    
-    Supports both short and long audio files with automatic chunking.
-    
-    Args:
-        audio_path: Path to audio file (WAV format recommended, 16kHz mono)
-        enable_chunking: Whether to enable chunking for long files (auto-detect if None)
-        progress_callback: Optional callback function(current_chunk, total_chunks)
-        
-    Returns:
-        Structured transcription output with:
-        - full_text: Complete transcribed text
-        - segments: List of segments with timestamps and confidence
-        - language: Detected language
-        - metadata: Model and processing information
-        
-    Raises:
-        FileNotFoundError: If audio file doesn't exist
-        RuntimeError: If transcription fails
-    """
+
     if not audio_path.exists():
         raise FileNotFoundError(f"Audio file not found: {audio_path}")
     
@@ -870,26 +780,44 @@ def transcribe(
                 # Then delete transcripts
                 db.query(YouTubeTranscript).filter(YouTubeTranscript.video_id == video_id).delete()
                 
-                for idx, segment in enumerate(segments):
+                # Filter out invalid segments (0 duration or invalid timestamps)
+                valid_segments = []
+                segment_index = 0
+                for segment in segments:
+                    start = float(segment.get("start", 0.0))
+                    end = float(segment.get("end", 0.0))
+                    duration = end - start
+                    text = segment.get("text", "").strip()
+                    
+                    # Skip segments with invalid duration or empty text
+                    if duration <= 0 or start >= end or not text:
+                        logger.warning(
+                            f"Skipping invalid segment: start={start}, end={end}, "
+                            f"duration={duration}, text_length={len(text)}"
+                        )
+                        continue
+                    
                     transcript = YouTubeTranscript(
                         video_id=video_id,
-                        segment_index=idx,
-                        segment_text=segment.get("text", ""),
-                        segment_length=len(segment.get("text", "")),
-                        start_time=float(segment.get("start", 0.0)),
-                        end_time=float(segment.get("end", 0.0)),
-                        duration=float(segment.get("end", 0.0) - segment.get("start", 0.0)),
+                        segment_index=segment_index,
+                        segment_text=text,
+                        segment_length=len(text),
+                        start_time=start,
+                        end_time=end,
+                        duration=duration,
                         confidence_score=segment.get("confidence"),
                         no_speech_prob=segment.get("no_speech_prob"),
                         compression_ratio=segment.get("compression_ratio")
                     )
                     db.add(transcript)
+                    valid_segments.append(segment)
+                    segment_index += 1
                 
                 db.commit()
                 
                 video = db.query(YouTubeVideo).filter(YouTubeVideo.id == video_id).first()
                 if video:
-                    video.total_segments = len(segments)
+                    video.total_segments = len(valid_segments)  # Use valid segments count
                     video.is_transcribed = True
                     video.transcription_model = structured_output.get("metadata", {}).get("model_size", "base")
                     avg_confidence = sum(s.get("confidence", 0) for s in segments) / len(segments) if segments else None
@@ -911,12 +839,7 @@ def transcribe(
 
 
 def get_model_info() -> Dict[str, Any]:
-    """
-    Get information about the loaded Whisper model.
-    
-    Returns:
-        Dictionary with model information
-    """
+
     info = {
         "loaded": _model_loaded,
         "model_size": settings.WHISPER_MODEL_SIZE,
@@ -937,10 +860,7 @@ def get_model_info() -> Dict[str, Any]:
 
 
 def clear_model_cache():
-    """
-    Clear the cached Whisper model from memory.
-    Useful for freeing memory or reloading the model.
-    """
+
     global _whisper_model, _model_loaded
     
     with _model_lock:
