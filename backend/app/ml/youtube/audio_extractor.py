@@ -12,7 +12,6 @@ logger = get_logger()
 
 @dataclass
 class AudioQuality:
-    # Audio quality metrics
     sample_rate: int
     channels: int
     bitrate: Optional[int] = None
@@ -20,7 +19,6 @@ class AudioQuality:
     file_size_mb: Optional[float] = None
 
 def _verify_ffmpeg(ffmpeg_path: Optional[str] = None) -> str:
-    # Check if FFmpeg is installed
     if ffmpeg_path:
         if Path(ffmpeg_path).exists():
             logger.debug("Using FFmpeg from settings: %s", ffmpeg_path)
@@ -28,19 +26,16 @@ def _verify_ffmpeg(ffmpeg_path: Optional[str] = None) -> str:
         else:
             logger.warning("FFmpeg path from settings not found: %s", ffmpeg_path)
 
-    # Try to find FFmpeg in system PATH
     ffmpeg_in_path = shutil.which("ffmpeg")
     if ffmpeg_in_path:
         logger.info("Found FFmpeg in PATH: %s", ffmpeg_in_path)
         return ffmpeg_in_path
 
-    # Check default Windows path
     default_path = Path("C:\\ffmpeg\\bin\\ffmpeg.exe")
     if default_path.exists():
         logger.info("Found FFmpeg at default path: %s", default_path)
         return str(default_path)
 
-    # FFmpeg not found
     logger.error("FFmpeg not found anywhere")
     raise RuntimeError(
         "FFmpeg not found. Please install it and add to PATH, "
@@ -48,7 +43,6 @@ def _verify_ffmpeg(ffmpeg_path: Optional[str] = None) -> str:
     )
 
 def _verify_ffmpeg_version(ffmpeg_path: str) -> None:
-    # Check FFmpeg version
     try:
         result = subprocess.run(
             [ffmpeg_path, "-version"],
@@ -60,16 +54,13 @@ def _verify_ffmpeg_version(ffmpeg_path: str) -> None:
         version = result.stdout.split('\n')[0]
         logger.info("FFmpeg version: %s", version)
     except Exception:
-        # If version check fails, it's not critical - just log it
         logger.debug("Couldn't get FFmpeg version")
 
 def get_audio_info(input_file: Path) -> AudioQuality:
-    # Get audio file info using FFprobe
     ffmpeg_path = _verify_ffmpeg(settings.ffmpeg_path)
     ffprobe_path = str(ffmpeg_path).replace("ffmpeg", "ffprobe")
 
     if not Path(ffprobe_path).exists():
-        # Try alternative path
         ffprobe_path = shutil.which("ffprobe") or ffprobe_path
 
     try:
@@ -136,7 +127,6 @@ def get_audio_info(input_file: Path) -> AudioQuality:
         )
     except Exception as e:
         logger.warning("Could not get audio info: %s", str(e))
-        # Return default values
         file_size_mb = input_file.stat().st_size / (1024 * 1024) if input_file.exists() else None
         return AudioQuality(
             sample_rate=0,
@@ -145,7 +135,6 @@ def get_audio_info(input_file: Path) -> AudioQuality:
         )
 
 def check_audio_quality(input_file: Path, min_sample_rate: int = 16000) -> Dict[str, Any]:
-    # Check audio quality and return report
     info = get_audio_info(input_file)
 
     quality_report = {
@@ -160,13 +149,11 @@ def check_audio_quality(input_file: Path, min_sample_rate: int = 16000) -> Dict[
         "errors": []
     }
 
-    # Check sample rate
     if info.sample_rate < min_sample_rate:
         quality_report["warnings"].append(
             f"Sample rate ({info.sample_rate} Hz) is below recommended ({min_sample_rate} Hz)"
         )
 
-    # Check if file exists and has content
     if not input_file.exists():
         quality_report["errors"].append("File does not exist")
         quality_report["is_valid"] = False
@@ -174,7 +161,6 @@ def check_audio_quality(input_file: Path, min_sample_rate: int = 16000) -> Dict[
     if info.file_size_mb and info.file_size_mb < 0.001:
         quality_report["warnings"].append("File size is very small (< 1 KB)")
 
-    # Check channels (should be mono or stereo)
     if info.channels > 2:
         quality_report["warnings"].append(f"Audio has {info.channels} channels (mono/stereo recommended)")
 
@@ -191,20 +177,16 @@ def extract_wav(
     normalize: bool = False,
     progress_callback: Optional[Callable[[float], None]] = None
 ) -> Path:
-    # Convert audio to WAV format using FFmpeg
     logger.info("Converting audio: %s -> %s", input_file.name, output_file.name)
 
-    # Check if input file exists
     if not input_file.exists():
         logger.error("Input file not found: %s", input_file)
         raise FileNotFoundError(f"Input file not found: {input_file}")
 
-    # Check audio quality before conversion
     quality_report = check_audio_quality(input_file)
     if not quality_report["is_valid"]:
         logger.warning("Audio quality issues detected: %s", quality_report["errors"])
 
-    # Find FFmpeg
     try:
         ffmpeg_path = _verify_ffmpeg(settings.ffmpeg_path)
         _verify_ffmpeg_version(ffmpeg_path)
@@ -212,30 +194,26 @@ def extract_wav(
         logger.error("FFmpeg not found")
         raise
 
-    # Create output directory
     try:
         output_file.parent.mkdir(parents=True, exist_ok=True)
     except Exception as e:
         logger.error("Couldn't create output directory: %s", output_file.parent)
         raise RuntimeError(f"Failed to create output directory: {str(e)}") from e
 
-    # Build FFmpeg command
     command = [
         ffmpeg_path,
-        "-y",  # Overwrite output file
+        "-y",
         "-i", str(input_file),
-        "-ac", str(channels),  # Audio channels
-        "-ar", str(sample_rate),  # Sample rate
-        "-acodec", "pcm_s16le",  # PCM 16-bit format
+        "-ac", str(channels),
+        "-ar", str(sample_rate),
+        "-acodec", "pcm_s16le",
     ]
 
-    # Add normalization if requested
     if normalize:
         command.extend([
-            "-af", "loudnorm=I=-16:TP=-1.5:LRA=11"  # Normalize audio
+            "-af", "loudnorm=I=-16:TP=-1.5:LRA=11"
         ])
 
-    # Suppress most output but show errors
     command.extend([
         "-loglevel", "error",
         str(output_file),
@@ -246,20 +224,17 @@ def extract_wav(
         logger.info("Audio normalization enabled")
 
     try:
-        # Run FFmpeg
         result = subprocess.run(
             command,
             check=True,
             capture_output=True,
             text=True,
-            timeout=600  # 10 minute timeout for long files
+            timeout=600
         )
 
-        # Call progress callback if provided
         if progress_callback:
             progress_callback(1.0)
 
-        # Check if output file was created
         if not output_file.exists():
             logger.error("FFmpeg finished but output file not found")
             raise RuntimeError(f"Output file not found: {output_file}")
@@ -267,7 +242,6 @@ def extract_wav(
         output_size = output_file.stat().st_size / (1024 * 1024)
         logger.info("Conversion complete: %s (%.2f MB)", output_file.name, output_size)
 
-        # Verify output quality
         output_quality = check_audio_quality(output_file, min_sample_rate=sample_rate)
         if output_quality["warnings"]:
             logger.warning("Output quality warnings: %s", output_quality["warnings"])
@@ -293,7 +267,6 @@ def extract_wav_batch(
     normalize: bool = False,
     progress_callback: Optional[Callable[[int, int], None]] = None
 ) -> List[Path]:
-    # Batch convert audio files to WAV
     logger.info("Starting batch conversion: %d files", len(input_files))
 
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -303,13 +276,10 @@ def extract_wav_batch(
         try:
             logger.info("Processing file %d/%d: %s", idx, len(input_files), input_file.name)
 
-            # Generate output filename
             output_file = output_dir / (input_file.stem + ".wav")
 
-            # Convert with progress tracking
             def file_progress(progress: float):
                 if progress_callback:
-                    # Calculate overall progress
                     overall_progress = ((idx - 1) + progress) / len(input_files)
                     progress_callback(int(overall_progress * len(input_files)), len(input_files))
 
@@ -324,13 +294,11 @@ def extract_wav_batch(
 
             output_files.append(extracted)
 
-            # Call progress callback
             if progress_callback:
                 progress_callback(idx, len(input_files))
 
         except Exception as e:
             logger.error("Failed to process file %s: %s", input_file.name, str(e))
-            # Continue with next file instead of failing entire batch
             continue
 
     logger.info("Batch conversion complete: %d/%d files processed",
@@ -339,5 +307,4 @@ def extract_wav_batch(
     return output_files
 
 def get_supported_formats() -> List[str]:
-    # Get list of supported audio formats
     return ['.mp4', '.webm', '.m4a', '.mp3', '.wav', '.ogg', '.flac', '.aac']

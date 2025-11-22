@@ -9,7 +9,6 @@ from app.core.utils import get_logger
 logger = get_logger()
 
 def _validate_youtube_url(url: str) -> bool:
-    # Validate YouTube URL
     if not url or not isinstance(url, str):
         return False
 
@@ -20,7 +19,6 @@ def _validate_youtube_url(url: str) -> bool:
     return bool(youtube_pattern.match(url.strip()))
 
 def get_video_info(url: str) -> Dict[str, Any]:
-    # Get video metadata without downloading
     if not _validate_youtube_url(url):
         logger.error("Invalid YouTube URL: %s", url)
         raise ValueError(f"Invalid YouTube URL: {url}")
@@ -69,23 +67,7 @@ def _sanitize_filename(name: str) -> str:
 
 
 def download_audio(url: str, output_dir: Path, filename: Optional[str] = None, max_retries: int = 3) -> Path:
-    """
-    Download audio from YouTube video using yt-dlp and save it as audio file.
-    Includes retry mechanism and improved error handling.
-
-    Args:
-        url: YouTube video URL
-        output_dir: Directory to save the downloaded file
-        filename: Optional custom filename (without extension)
-        max_retries: Maximum number of retry attempts (default: 3)
-
-    Returns:
-        Path to downloaded audio file
-
-    Raises:
-        ValueError: If URL is invalid
-        RuntimeError: If download fails after all retries
-    """
+ 
     logger.info("Downloading audio from: %s", url)
 
     # Check if URL is valid
@@ -100,18 +82,17 @@ def download_audio(url: str, output_dir: Path, filename: Optional[str] = None, m
         logger.error("Couldn't create output directory: %s", output_dir)
         raise RuntimeError(f"Failed to create output directory: {str(e)}") from e
 
-    # Try multiple download strategies
     download_strategies = [
         {
             'format': 'bestaudio/best',
             'user_agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         },
         {
-            'format': 'worstaudio/worst',  # Fallback to worst quality if best fails
+            'format': 'worstaudio/worst',
             'user_agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
         },
         {
-            'format': '251/250/249/140',  # Specific audio format IDs
+            'format': '251/250/249/140',
             'user_agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         },
     ]
@@ -182,7 +163,6 @@ def download_audio(url: str, output_dir: Path, filename: Optional[str] = None, m
                         safe_name = _sanitize_filename(filename)
                         potential_file = output_dir / f"{safe_name}{ext}"
                     else:
-                        # Find file with this extension
                         potential_files = [f for f in downloaded_files if f.suffix.lower() == ext]
                         if potential_files:
                             potential_file = potential_files[0]

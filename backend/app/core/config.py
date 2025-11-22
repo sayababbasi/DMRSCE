@@ -44,13 +44,14 @@ class Settings:
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     
     CHUNK_SIZE = 500
-    CHUNK_OVERLAP = 100
+    CHUNK_OVERLAP = 50
     MAX_FILE_SIZE = 50 * 1024 * 1024
     QDRANT_HOST = os.getenv("QDRANT_HOST", "localhost")
     QDRANT_PORT = int(os.getenv("QDRANT_PORT", "6333"))
-    COLLECTION_NAME = "pdf_documents"  # For PDF documents
-    YOUTUBE_COLLECTION_NAME = os.getenv("YOUTUBE_COLLECTION_NAME", "youtube_transcripts")  # For YouTube transcripts
-    VECTOR_SIZE = 384  # Dimension for all-MiniLM-L6-v2 embedding model
+    QDRANT_USE_MEMORY = os.getenv("QDRANT_USE_MEMORY", "false").lower() == "true"
+    COLLECTION_NAME = "pdf_documents"
+    YOUTUBE_COLLECTION_NAME = os.getenv("YOUTUBE_COLLECTION_NAME", "youtube_transcripts")
+    VECTOR_SIZE = 384
     TOP_K_RESULTS = 3
     SIMILARITY_THRESHOLD = 0.7
     BATCH_SIZE = 8

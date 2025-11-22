@@ -57,6 +57,9 @@ class QdrantCollectionError(Exception):
     pass
 
 
+_shared_memory_client: Optional[QdrantClient] = None
+_memory_client_lock = None
+
 class QdrantVectorStore:
 
     
@@ -117,8 +120,14 @@ class QdrantVectorStore:
         for attempt in range(1, self._max_connection_attempts + 1):
             try:
                 if self.use_memory:
-                    logger.info(f"Creating Qdrant in-memory client (attempt {attempt}/{self._max_connection_attempts})")
-                    self._client = QdrantClient(":memory:")
+                    global _shared_memory_client
+                    if _shared_memory_client is None:
+                        logger.info(f"Creating shared Qdrant in-memory client (attempt {attempt}/{self._max_connection_attempts})")
+                        _shared_memory_client = QdrantClient(":memory:")
+                        logger.info("Shared in-memory Qdrant client created successfully")
+                    else:
+                        logger.debug("Reusing existing shared in-memory Qdrant client")
+                    self._client = _shared_memory_client
                 else:
                     logger.info(f"Connecting to Qdrant at {self.host}:{self.port} (attempt {attempt}/{self._max_connection_attempts})")
                     self._client = QdrantClient(
@@ -157,9 +166,8 @@ class QdrantVectorStore:
             try:
                 yield
                 return
-            except StopIteration:
-                raise
-            except GeneratorExit:
+            except (StopIteration, GeneratorExit, KeyboardInterrupt, SystemExit):
+                # These exceptions should propagate immediately without retry
                 raise
             except Exception as e:
                 last_exception = e
@@ -170,9 +178,17 @@ class QdrantVectorStore:
                 if attempt < self.max_retries:
                     delay = self.retry_delay * (2 ** (attempt - 1))
                     time.sleep(delay)
+                    # Continue to next retry iteration
+                    continue
                 else:
+                    # All retries exhausted, re-raise the last exception
                     logger.error(f"{operation_name} failed after {self.max_retries} attempts")
-                    raise last_exception
+                    if last_exception is not None:
+                        raise last_exception from last_exception
+        
+        if last_exception is not None:
+            raise last_exception
+        raise RuntimeError(f"{operation_name} failed: unexpected error")
     
     def health_check(self) -> Dict[str, Any]:
         """
@@ -555,6 +571,24 @@ class QdrantVectorStore:
                     if conditions:
                         search_filter = Filter(must=conditions)
                 
+                collection_info = client.get_collection(collection_name)
+                total_points = collection_info.points_count
+                logger.info(f"Collection '{collection_name}' has {total_points} total points")
+                
+                if search_filter:
+                    logger.info(f"Search filter: {search_filter}")
+                    try:
+                        from qdrant_client.models import ScrollRequest
+                        scroll_result = client.scroll(
+                            collection_name=collection_name,
+                            scroll_filter=search_filter,
+                            limit=10
+                        )
+                        filtered_points = len(scroll_result[0])
+                        logger.info(f"Filtered points count (sample): {filtered_points}")
+                    except Exception as e:
+                        logger.warning(f"Could not check filtered points: {str(e)}")
+                
                 results = client.search(
                     collection_name=collection_name,
                     query_vector=query_vector,
@@ -571,7 +605,9 @@ class QdrantVectorStore:
                         "payload": result.payload
                     })
                 
-                logger.debug(f"Search returned {len(formatted_results)} results")
+                logger.info(f"Search returned {len(formatted_results)} results (from {total_points} total points)")
+                if len(formatted_results) == 0 and total_points > 0:
+                    logger.warning("No results found but collection has points. Possible issues: filter mismatch or low similarity scores")
                 return formatted_results
                 
         except Exception as e:

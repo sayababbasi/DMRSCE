@@ -91,6 +91,57 @@ Contributor: **Bilal Waleed**
    - **Similarity Score NULL:** Documented that it's calculated during query/search, not indexing (expected behavior)
    - **Multiple Chunks for Short Videos:** Explained hybrid strategy chunks by sentences, not just duration (correct behavior)
 
+## Day 9 – 2025-11-21
+Contributor: **Bilal Waleed**
+
+### 1. Tasks Completed:
+   - **Retrieval Service Implementation:** Created `RetrievalService` class with similarity search, query embedding generation, and metadata filtering
+   - **Query API Endpoint:** Implemented `POST /api/youtube/query` for semantic search with top-k retrieval and similarity threshold
+   - **Video Info Endpoints:** Added `GET /api/youtube/video/{video_id}` and `GET /api/youtube/video/youtube/{youtube_video_id}` with YouTube URL auto-extraction
+   - **Health Check Endpoint:** Created `GET /api/youtube/health` for Qdrant connection verification
+   - **Qdrant Integration:** Integrated Qdrant indexing in main processing pipeline (`/api/youtube/process`)
+
+### 2. Technical Learnings:
+   - **Similarity Search:** Query embedding (384-dim) generated using same model as chunks for consistent search
+   - **Metadata Filtering:** Qdrant search supports filtering by video_id, youtube_video_id, channel_name, and confidence scores
+   - **URL Parsing:** YouTube URL se automatic video ID extraction (watch, youtu.be, embed, shorts formats)
+   - **Batch Indexing:** VectorStorageService batches chunks (100) for efficient Qdrant insertion
+
+### 3. Testing Logs:
+   - Query endpoint tested with various queries
+   - Video info endpoints tested with DB ID and YouTube ID
+   - Health check verified Qdrant connection status
+   - All API endpoints functional
+
+### 4. Problems Identified & Fixes:
+   - **Missing Qdrant Indexing:** Fixed by adding `VectorStorageService().index_chunks_batch()` in processing pipeline
+   - **Query Endpoint Missing:** Implemented complete query/search API with embedding generation
+   - **YouTube URL Support:** Enhanced endpoint to auto-extract video ID from full URLs
+
+## Day 10 – 2025-11-22
+Contributor: **Bilal Waleed**
+
+### 1. Tasks Completed:
+   - **Qdrant Configuration:** Configured in-memory mode for local testing (`QDRANT_USE_MEMORY=true`)
+   - **Embedding Verification:** Verified both transcript and query embeddings use 384 dimensions (all-MiniLM-L6-v2)
+   - **API Documentation:** All 5 YouTube API endpoints documented and tested
+
+### 2. Technical Learnings:
+   - **Embedding Consistency:** Both chunk embeddings and query embeddings use same model → same 384 dimensions
+   - **In-Memory Qdrant:** Suitable for testing without Docker; data not persistent but fast
+   - **Code Quality:** Professional code structure with minimal comments, clean imports
+
+### 3. API Endpoints Summary:
+   - `POST /api/youtube/process` - Process video (download, transcribe, chunk, embed, index)
+   - `POST /api/youtube/query` - Semantic search with similarity scoring
+   - `GET /api/youtube/video/{video_id}` - Get video info by DB ID
+   - `GET /api/youtube/video/youtube/{youtube_video_id}` - Get video info by YouTube ID (with URL support)
+   - `GET /api/youtube/health` - Health check with Qdrant status
+
+### 4. Problems Identified & Fixes:
+   - **Unused Code:** Removed `YouTubeVideoInfoRequest` BaseModel and unused imports
+   - **Duplicate Logic:** Cleaned up redundant code patterns
+   - **Configuration:** Set Qdrant to in-memory mode for local development
 
 # Week2– Developer 1 (PDF+ RAG)
 

@@ -66,7 +66,9 @@ class TranscriptChunker:
                         len(chunks),
                     )
                 )
-                current = self._carry_overlap(current)
+                # Exclude trigger segment (last segment) from overlap to avoid duplication
+                segments_before_trigger = current[:-1]  # All segments except the last (trigger) one
+                current = self._carry_overlap(segments_before_trigger)
                 chunk_text = self._segments_text(current)
                 chunk_start = current[0].get("start", chunk_end) if current else None
 
@@ -153,6 +155,7 @@ class TranscriptChunker:
                     else:
                         priority = 3
 
+                # Create chunk with current segments (including the trigger segment)
                 chunks.append(
                     self._create_chunk(
                         current,
@@ -164,7 +167,12 @@ class TranscriptChunker:
                         chunk_priority=priority,
                     )
                 )
-                current = self._carry_overlap(current)
+                
+                segments_before_trigger = current[:-1]  # All segments except the last (trigger) one
+                overlap_segments = self._carry_overlap(segments_before_trigger)
+                
+                # Reset current to only overlap segments (trigger segment excluded)
+                current = overlap_segments
                 chunk_text = self._segments_text(current)
                 chunk_start = current[0].get("start", chunk_end) if current else None
 
@@ -188,11 +196,20 @@ class TranscriptChunker:
 
         kept: List[Dict[str, Any]] = []
         total = 0
+        
         for seg in reversed(segments):
-            kept.insert(0, seg)
-            total += max(len(seg.get("text", "").strip()), 1)
-            if total >= self.chunk_overlap:
+            seg_text = seg.get("text", "").strip()
+            if not seg_text:
+                continue
+                
+            seg_length = max(len(seg_text), 1)
+            
+            if total + seg_length <= self.chunk_overlap or not kept:
+                kept.insert(0, seg)
+                total += seg_length
+            else:
                 break
+                
         return kept
 
     @staticmethod

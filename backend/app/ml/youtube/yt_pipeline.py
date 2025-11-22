@@ -12,7 +12,6 @@ logger = get_logger()
 
 
 def _extract_youtube_id(url: str) -> Optional[str]:
-    # Extract YouTube video ID from URL (supports standard, short, embed, shorts formats)
     patterns = [
         r'(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([^&\n?#/]+)',
         r'youtube\.com\/.*[?&]v=([^&\n?#]+)',
@@ -21,7 +20,6 @@ def _extract_youtube_id(url: str) -> Optional[str]:
         match = re.search(pattern, url)
         if match:
             video_id = match.group(1)
-            # YouTube video IDs are always 11 characters
             if len(video_id) == 11:
                 return video_id
     return None
@@ -35,21 +33,7 @@ def process_video(
     normalize_audio: bool = False,
     sample_rate: int = 16000
 ) -> Dict[str, Any]:
-    """
-    Download audio from YouTube and convert it to WAV format.
-    Optionally saves to database if db session is provided.
 
-    Args:
-        url: YouTube video URL
-        output_dir: Output directory for downloaded and processed files
-        db: Optional database session for saving to database
-        user_id: User ID for database record
-        normalize_audio: Whether to normalize audio levels
-        sample_rate: Target sample rate for WAV output (default: 16000 Hz)
-
-    Returns:
-        Dictionary with processing results including video_record if db provided
-    """
     logger.info("Processing video: %s", url)
 
     try:
@@ -76,19 +60,11 @@ def process_video(
 
         video_record = None
         if db:
-            # Try to extract video ID from URL first (fastest method)
             youtube_id = _extract_youtube_id(url)
-            
-            # If extraction failed, try to get it from video_info (from yt-dlp)
             if not youtube_id:
                 youtube_id = video_info.get("video_id")
-            
-            # If still no ID, raise an error instead of using full URL
             if not youtube_id:
                 raise ValueError(f"Could not extract video ID from URL: {url}. Please provide a valid YouTube URL.")
-            
-            # Ensure video_id is not longer than 50 characters (database constraint)
-            # YouTube video IDs are typically 11 characters, but we'll be safe
             if len(youtube_id) > 50:
                 logger.warning(f"Video ID '{youtube_id}' is longer than 50 chars, truncating")
                 youtube_id = youtube_id[:50]

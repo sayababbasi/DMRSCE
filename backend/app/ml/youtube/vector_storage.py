@@ -23,7 +23,9 @@ class VectorStorageService:
         self.batch_size = batch_size
         self.max_retries = max_retries
         self.verify_after_insert = verify_after_insert
-        self.vector_store = QdrantVectorStore(use_memory=False)
+        from app.core.config import get_settings
+        settings = get_settings()
+        self.vector_store = QdrantVectorStore(use_memory=settings.QDRANT_USE_MEMORY)
         
     def check_duplicate_video(
         self,
@@ -31,17 +33,13 @@ class VectorStorageService:
         video_id: int,
         youtube_video_id: str
     ) -> Tuple[bool, Optional[int]]:
-
         try:
-            # Check if video exists and is already indexed
             video = db.query(YouTubeVideo).filter(
                 YouTubeVideo.video_id == youtube_video_id
             ).first()
             
             if video:
-                # Check if video has chunks and is indexed
                 if video.is_indexed and video.total_chunks > 0:
-                    # Verify in Qdrant
                     try:
                         count = self.vector_store.count_points(
                             filter_conditions={"youtube_video_id": youtube_video_id}
@@ -54,10 +52,9 @@ class VectorStorageService:
                             return True, video.id
                     except Exception as e:
                         logger.warning(f"Could not verify Qdrant for duplicate: {str(e)}")
-                        # If Qdrant check fails, assume not indexed
                         return False, video.id
                 
-                return False, video.id  # Video exists but not indexed
+                return False, video.id
             
             return False, None
             
@@ -70,24 +67,19 @@ class VectorStorageService:
         chunks: List[Dict[str, Any]],
         video_metadata: Dict[str, Any]
     ) -> List[Dict[str, Any]]:
-
         prepared_chunks = []
         
         for chunk in chunks:
-            # Validate chunk has required fields
             embedding = chunk.get("embedding")
             chunk_id = chunk.get("chunk_id")
             
-            # Check if embedding exists (handle numpy array case)
             if embedding is None or chunk_id is None:
                 logger.warning(f"Skipping chunk without embedding or chunk_id")
                 continue
             
-            # Convert numpy array to list if needed
             if isinstance(embedding, np.ndarray):
                 embedding = embedding.tolist()
             
-            # Validate embedding dimension
             if len(embedding) != settings.VECTOR_SIZE:
                 logger.error(
                     f"Chunk {chunk.get('chunk_id')} has wrong embedding dimension: "
@@ -95,10 +87,9 @@ class VectorStorageService:
                 )
                 continue
             
-            # Prepare comprehensive metadata payload
             payload = {
-                "video_id": chunk.get("video_id"),
-                "youtube_video_id": video_metadata.get("youtube_video_id", ""),
+                "video_id": int(chunk.get("video_id", 0)) if chunk.get("video_id") is not None else 0,
+                "youtube_video_id": str(video_metadata.get("youtube_video_id", "")),
                 "chunk_id": chunk.get("chunk_id"),
                 "chunk_index": chunk.get("chunk_index", 0),
                 "text": chunk.get("text", ""),
@@ -112,14 +103,12 @@ class VectorStorageService:
                 "created_at": datetime.utcnow().isoformat(),
             }
             
-            # Add optional fields if present
             if chunk.get("avg_confidence") is not None:
                 payload["avg_confidence"] = float(chunk.get("avg_confidence"))
             
             if chunk.get("chunk_priority") is not None:
                 payload["chunk_priority"] = int(chunk.get("chunk_priority"))
             
-            # Add video metadata
             if video_metadata.get("channel_name"):
                 payload["channel_name"] = video_metadata["channel_name"]
             
@@ -153,7 +142,6 @@ class VectorStorageService:
                 "errors": ["No chunks provided"]
             }
         
-        # Prepare chunks for indexing
         prepared_chunks = self.prepare_chunks_for_indexing(chunks, video_metadata)
         
         if not prepared_chunks:
@@ -164,7 +152,6 @@ class VectorStorageService:
                 "errors": ["No valid chunks after preparation"]
             }
         
-        # Ensure collection exists
         try:
             self.vector_store.ensure_collection_exists()
         except Exception as e:
@@ -176,7 +163,6 @@ class VectorStorageService:
                 "errors": [f"Collection error: {str(e)}"]
             }
         
-        # Batch insertion with error recovery
         total_indexed = 0
         total_failed = 0
         errors = []
@@ -188,7 +174,6 @@ class VectorStorageService:
             batch = prepared_chunks[batch_idx:batch_idx + self.batch_size]
             batch_num = (batch_idx // self.batch_size) + 1
             
-            # Retry logic for batch insertion
             batch_success = False
             last_error = None
             
@@ -206,11 +191,15 @@ class VectorStorageService:
                     ]
                     
                     # Insert batch
-                    self.vector_store._get_client().upsert(
+                    client = self.vector_store._get_client()
+                    logger.info(f"Using Qdrant client for indexing: memory_mode={self.vector_store.use_memory}")
+                    client.upsert(
                         collection_name=self.vector_store.collection_name,
                         points=points,
                         wait=True
                     )
+                    collection_info = client.get_collection(self.vector_store.collection_name)
+                    logger.info(f"After indexing: Collection has {collection_info.points_count} total points")
                     
                     total_indexed += len(batch)
                     batch_success = True
@@ -227,10 +216,9 @@ class VectorStorageService:
                     )
                     if retry < self.max_retries:
                         import time
-                        time.sleep(0.5 * retry)  # Exponential backoff
+                        time.sleep(0.5 * retry)
             
             if not batch_success:
-                # Batch failed, try individual insertion
                 logger.warning(f"Batch {batch_num} failed, trying individual insertion...")
                 for chunk in batch:
                     try:
@@ -252,7 +240,6 @@ class VectorStorageService:
                         errors.append(f"Chunk {chunk['id']}: {str(e)}")
                         logger.error(f"Failed to index chunk {chunk['id']}: {str(e)}")
         
-        # Update video status if provided
         if db and video_id:
             try:
                 video = db.query(YouTubeVideo).filter(YouTubeVideo.id == video_id).first()
@@ -263,7 +250,6 @@ class VectorStorageService:
             except Exception as e:
                 logger.warning(f"Failed to update video status: {str(e)}")
         
-        # Verification
         verification_result = None
         if self.verify_after_insert and total_indexed > 0:
             verification_result = self.verify_storage(
@@ -276,12 +262,12 @@ class VectorStorageService:
             "indexed_count": total_indexed,
             "failed_count": total_failed,
             "total_chunks": len(chunks),
-            "errors": errors[:10] if errors else [],  # Limit errors
+            "errors": errors[:10] if errors else [],
             "verification": verification_result
         }
         
         if failed_chunks:
-            result["failed_chunk_ids"] = failed_chunks[:20]  # Limit failed IDs
+            result["failed_chunk_ids"] = failed_chunks[:20]
         
         return result
     
@@ -290,16 +276,13 @@ class VectorStorageService:
         youtube_video_id: str,
         expected_count: Optional[int] = None
     ) -> Dict[str, Any]:
-
         try:
-            # Count points for this video
             actual_count = self.vector_store.count_points(
                 filter_conditions={"youtube_video_id": youtube_video_id}
             )
             
-            # Sample retrieval to verify data integrity
             sample_results = self.vector_store.search(
-                query_vector=[0.0] * settings.VECTOR_SIZE,  # Dummy vector
+                query_vector=[0.0] * settings.VECTOR_SIZE,
                 limit=min(5, actual_count),
                 filter_conditions={"youtube_video_id": youtube_video_id}
             )
@@ -384,7 +367,6 @@ class VectorStorageService:
             return False
     
     def close(self):
-        """Close vector store connection"""
         if self.vector_store:
             self.vector_store.close()
 

@@ -10,6 +10,7 @@ import numpy as np
 from app.core.config import get_settings
 from app.core.utils import get_logger
 from app.ml.youtube.audio_extractor import get_audio_info
+from app.ml.youtube.text_cleaner import clean_text
 
 logger = get_logger()
 settings = get_settings()
@@ -267,16 +268,12 @@ def _detect_segment_boundary(segment: Dict[str, Any], next_segment: Optional[Dic
     start = segment.get("start", 0.0)
     end = segment.get("end", 0.0)
     
-    # Detect sentence endings
     sentence_endings = ['.', '!', '?', '।', '।', '。']
     ends_with_sentence = any(text.endswith(ending) for ending in sentence_endings)
     
-    # Calculate pause duration if next segment exists
     pause_duration = 0.0
     if next_segment:
         pause_duration = next_segment.get("start", 0.0) - end
-    
-    # Determine boundary type
     boundary_type = "none"
     if ends_with_sentence:
         boundary_type = "sentence_end"
@@ -405,6 +402,20 @@ def _structure_transcription_output(
             logger.info("Detected Hindi from text content")
     
     language_prob = round(language_probs.get(detected_language, 0.0), 4) if language_probs else 0.0
+
+    # Clean per-segment text and full text after language resolution
+    if segments:
+        cleaned_segments = []
+        for seg in segments:
+            cleaned_text = clean_text(seg.get("text", ""), language=detected_language)
+            seg_copy = dict(seg)
+            seg_copy["text"] = cleaned_text
+            seg_copy["segment_length"] = len(cleaned_text)
+            cleaned_segments.append(seg_copy)
+        segments = cleaned_segments
+        full_text = " ".join(s.get("text", "").strip() for s in segments).strip()
+    else:
+        full_text = clean_text(full_text, language=detected_language)
 
     actual_duration = raw_result.get("duration", 0.0)
     
@@ -548,14 +559,10 @@ def _transcribe_chunk(
         audio_chunk = audio_array[start_sample:end_sample]
         device = _get_device()
         use_fp16 = (device == "cuda" and torch.cuda.is_available())
-        # For Urdu/Hindi and other languages, condition_on_previous_text can cause repetition
-        # Only use it for English and only if previous chunk ended properly
         use_condition = False
         if chunk_index > 0:
-            # Only condition on previous text for English, and disable for Urdu/Hindi
-            # This prevents word repetition issues
             detected_lang = getattr(_transcribe_chunk, '_last_language', 'en')
-            if detected_lang in ['en']:  # Only for English
+            if detected_lang in ['en']:
                 use_condition = True
         
         transcribe_kwargs = {
@@ -683,10 +690,8 @@ def transcribe(
                 if chunk_idx == 0:
                     detected_language = chunk_result.get("language", "unknown")
                     language_probs = chunk_result.get("language_probs", {})
-                    # Store for use in next chunk transcription
                     _transcribe_chunk._last_language = detected_language
                 else:
-                    # Update language if detected in later chunks
                     chunk_lang = chunk_result.get("language", detected_language)
                     if chunk_lang != detected_language:
                         _transcribe_chunk._last_language = chunk_lang
@@ -732,11 +737,8 @@ def transcribe(
             device = _get_device()
             use_fp16 = (device == "cuda" and torch.cuda.is_available())
 
-            # CPU Optimization: Prepare transcribe parameters
-            # For Urdu/Hindi, disable condition_on_previous_text to prevent repetition
             detected_lang = None
             if video_metadata:
-                # Try to detect language from metadata or use default
                 detected_lang = video_metadata.get("language", "en")
             
             transcribe_kwargs = {
@@ -747,15 +749,13 @@ def transcribe(
                 "temperature": settings.WHISPER_TEMPERATURE,
                 "compression_ratio_threshold": settings.WHISPER_COMPRESSION_RATIO_THRESHOLD,
                 "logprob_threshold": settings.WHISPER_LOGPROB_THRESHOLD,
-                "condition_on_previous_text": False,  # Disabled to prevent word repetition
-                "word_timestamps": True,  # Enable word-level timestamps
+                "condition_on_previous_text": False,
+                "word_timestamps": True,
             }
             
-            # CPU Optimization: Disable fp16 on CPU (not supported, causes slowdown)
             if device == "cpu":
                 transcribe_kwargs["fp16"] = False
             
-            # Use audio array if already loaded, otherwise load from file
             if 'audio_array' in locals():
 
                 with torch.no_grad():
@@ -775,12 +775,9 @@ def transcribe(
                 from app.db.models import YouTubeTranscript, YouTubeVideo, YouTubeEmbedding
                 segments = structured_output.get("segments", [])
 
-                # Delete embeddings first (foreign key constraint)
                 db.query(YouTubeEmbedding).filter(YouTubeEmbedding.video_id == video_id).delete()
-                # Then delete transcripts
                 db.query(YouTubeTranscript).filter(YouTubeTranscript.video_id == video_id).delete()
                 
-                # Filter out invalid segments (0 duration or invalid timestamps)
                 valid_segments = []
                 segment_index = 0
                 for segment in segments:
@@ -789,7 +786,6 @@ def transcribe(
                     duration = end - start
                     text = segment.get("text", "").strip()
                     
-                    # Skip segments with invalid duration or empty text
                     if duration <= 0 or start >= end or not text:
                         logger.warning(
                             f"Skipping invalid segment: start={start}, end={end}, "

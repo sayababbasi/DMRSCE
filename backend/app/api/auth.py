@@ -1,35 +1,112 @@
 from datetime import datetime, timedelta
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from jose import JWTError, jwt
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr
+from sqlalchemy.orm import Session
+from passlib.context import CryptContext
 from app.core.config import get_settings
+from app.db.postgres import get_db
+from app.db.models import User
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 settings = get_settings()
-FAKE_USER = {"username": "admin", "password": "admin123"}
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 class LoginRequest(BaseModel):
     username: str
+    password: str
+
+class SignupRequest(BaseModel):
+    username: str
+    email: EmailStr
     password: str
 
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
 
-@router.post("/login", response_model=TokenResponse)
-async def login(payload: LoginRequest):
-    if (
-        payload.username != FAKE_USER["username"]
-        or payload.password != FAKE_USER["password"]
-    ):
-        raise HTTPException(status_code=401, detail="Invalid credentials")
+class SignupResponse(BaseModel):
+    message: str
+    username: str
+    email: str
 
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    return pwd_context.verify(plain_password, hashed_password)
+
+def get_password_hash(password: str) -> str:
+    if not password:
+        raise ValueError("Password cannot be empty")
+    
+    password_bytes = password.encode('utf-8')
+    if len(password_bytes) > 72:
+        raise HTTPException(
+            status_code=400,
+            detail="Password cannot be longer than 72 bytes. Please use a shorter password."
+        )
+    
+    try:
+        return pwd_context.hash(password)
+    except ValueError as e:
+        if "72 bytes" in str(e):
+            raise HTTPException(
+                status_code=400,
+                detail="Password cannot be longer than 72 bytes. Please use a shorter password."
+            )
+        raise HTTPException(status_code=500, detail=f"Password hashing failed: {str(e)}")
+
+@router.post("/signup", response_model=SignupResponse)
+async def signup(payload: SignupRequest, db: Session = Depends(get_db)):
+    existing_user = db.query(User).filter(User.username == payload.username).first()
+    if existing_user:
+        raise HTTPException(status_code=400, detail="Username already registered")
+    
+    existing_email = db.query(User).filter(User.email == payload.email).first()
+    if existing_email:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    
+    try:
+        hashed_password = get_password_hash(payload.password)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Password hashing error: {str(e)}")
+    new_user = User(
+        username=payload.username,
+        email=payload.email,
+        hashed_password=hashed_password,
+        is_active=True,
+        is_admin=False
+    )
+    
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+    
+    return SignupResponse(
+        message="User registered successfully",
+        username=new_user.username,
+        email=new_user.email
+    )
+
+@router.post("/login", response_model=TokenResponse)
+async def login(payload: LoginRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.username == payload.username).first()
+    
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    
+    if not user.is_active:
+        raise HTTPException(status_code=401, detail="User account is inactive")
+    
+    if not verify_password(payload.password, user.hashed_password):
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    
     expire = datetime.utcnow() + timedelta(
         minutes=settings.jwt_access_token_expire_minutes
     )
     token = jwt.encode(
         {
-            "sub": payload.username,
+            "sub": user.username,
             "exp": expire,
         },
         settings.jwt_secret_key,

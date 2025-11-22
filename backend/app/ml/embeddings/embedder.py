@@ -9,7 +9,6 @@ logger = get_logger()
 
 class Embedder:
     def __init__(self, model_name: str = "all-MiniLM-L6-v2"):
-        # Initialize embedding model
         try:
             logger.info(f"Loading embedding model: {model_name}")
             self.model = SentenceTransformer(model_name)
@@ -85,18 +84,7 @@ class Embedder:
         progress_callback: Optional[Callable[[int, int], None]] = None,
         memory_efficient: bool = True
     ) -> List[Dict[str, Any]]:
-        """
-        Generate embeddings for transcript chunks with progress tracking and memory optimization.
-        
-        Args:
-            chunks: List of chunk dictionaries with 'text' key
-            batch_size: Number of chunks to process at once
-            progress_callback: Optional callback function(current_processed, total)
-            memory_efficient: Whether to use memory-efficient processing (clears cache between batches)
-            
-        Returns:
-            List of chunks with 'embedding' key added (numpy array)
-        """
+
         if not chunks:
             logger.warning("Empty chunk list provided")
             return []
@@ -149,18 +137,8 @@ class Embedder:
         return self.dimension
     
     def calculate_similarity(self, embedding1: np.ndarray, embedding2: np.ndarray) -> float:
-        """
-        Calculate cosine similarity between two embeddings
-        
-        Args:
-            embedding1: First embedding vector
-            embedding2: Second embedding vector
-            
-        Returns:
-            Similarity score between 0 and 1
-        """
+
         try:
-            # Cosine similarity
             similarity = np.dot(embedding1, embedding2) / (
                 np.linalg.norm(embedding1) * np.linalg.norm(embedding2)
             )
@@ -173,15 +151,7 @@ class Embedder:
 _embedder_instance = None
 
 def get_embedder(model_name: str = "all-MiniLM-L6-v2") -> Embedder:
-    """
-    Get singleton instance of Embedder
-    
-    Args:
-        model_name: Model to use (default: all-MiniLM-L6-v2)
-    
-    Returns:
-        Embedder instance
-    """
+
     global _embedder_instance
     if _embedder_instance is None:
         _embedder_instance = Embedder(model_name)
@@ -195,19 +165,7 @@ def generate_chunk_embeddings(
     progress_callback: Optional[Callable[[int, int], None]] = None,
     memory_efficient: bool = True
 ) -> List[Dict[str, Any]]:
-    """
-    Generate embeddings for transcript chunks.
-    
-    Args:
-        chunks: List of chunk dictionaries with 'text' key
-        model_name: Embedding model name (default: all-MiniLM-L6-v2)
-        batch_size: Batch size for processing
-        progress_callback: Optional progress callback
-        memory_efficient: Use memory-efficient processing
-        
-    Returns:
-        List of chunks with embeddings added
-    """
+
     embedder = get_embedder(model_name)
     
     expected_dimension = 384
