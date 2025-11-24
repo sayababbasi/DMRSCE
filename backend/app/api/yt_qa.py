@@ -9,7 +9,10 @@ from sqlalchemy.orm import Session
 from app.core.utils import get_logger
 from app.core.config import get_settings
 from app.db.postgres import get_db, engine, Base
-from app.db.models import YouTubeTranscriptChunk, YouTubeEmbedding, YouTubeTranscript, YouTubeVideo
+from app.db.models import (
+    YouTubeTranscriptChunk, YouTubeEmbedding, YouTubeTranscript, YouTubeVideo,
+    YouTubeQAHistory, YouTubeSummaryHistory, User
+)
 from app.ml.youtube.yt_pipeline import process_video, _extract_youtube_id
 from app.ml.speech.whisper_infer import transcribe
 from app.ml.youtube.transcript_chunker import chunk_transcript
@@ -17,6 +20,11 @@ from app.ml.youtube.text_cleaner import clean_chunks, clean_text
 from app.ml.embeddings.embedder import generate_chunk_embeddings
 from app.ml.youtube.vector_storage import VectorStorageService
 from app.ml.youtube.retrieval_service import RetrievalService
+from app.ml.rag.retrieval_engine import get_rag_engine
+from app.ml.llm.qa_chain import get_qa_chain
+from app.ml.llm.summarization_engine import get_summarization_engine
+from app.api.auth import get_current_user_dependency, decode_token
+from fastapi import Header
 
 settings = get_settings()
 router = APIRouter(prefix="/api/youtube", tags=["youtube"])
@@ -31,13 +39,27 @@ class YouTubeRequest(BaseModel):
     force: Optional[bool] = False
 
 
-class YouTubeQueryRequest(BaseModel):
+class YouTubeQARequest(BaseModel):
     query: str
     youtube_video_id: Optional[str] = None
     video_id: Optional[int] = None
-    top_k: int = 10
+    top_k: int = 5
     similarity_threshold: Optional[float] = None
-    min_confidence: Optional[float] = None
+    use_llm: bool = True
+    temperature: Optional[float] = None
+    include_sources: bool = True
+    user_id: Optional[int] = None  # For saving history
+    save_history: bool = True  # Whether to save to database
+
+
+class YouTubeSummarizeRequest(BaseModel):
+    youtube_video_id: Optional[str] = None
+    video_id: Optional[int] = None
+    summary_type: str = "medium"  # short, medium, detailed
+    use_sections: bool = False
+    user_id: Optional[int] = None  # For saving history
+    save_history: bool = True  # Whether to save to database
+    force: Optional[bool] = False  # Force regenerate even if summary exists
 
 
 @router.post("/process")
@@ -53,11 +75,8 @@ async def process_youtube_video(
             ).first()
             
             if existing_video and existing_video.is_transcribed and existing_video.total_chunks > 0 and not (getattr(payload, "force", False)):
-                chunks_count = db.query(YouTubeTranscriptChunk).filter(
-                    YouTubeTranscriptChunk.video_id == existing_video.id
-                ).count()
-                
-                if chunks_count > 0:
+                # Use stored total_chunks instead of querying (prevents connection leaks)
+                if existing_video.total_chunks > 0:
                     logger.info(f"Video {youtube_id} already fully processed, returning data from DB")
                     
                     transcripts = db.query(YouTubeTranscript).filter(
@@ -465,17 +484,43 @@ async def process_youtube_video(
         raise HTTPException(status_code=500, detail=str(error)) from error
 
 
-@router.post("/query")
-async def query_youtube_video(
-    payload: YouTubeQueryRequest,
-    db: Session = Depends(get_db)
+@router.post("/qa")
+async def answer_youtube_question(
+    payload: YouTubeQARequest,
+    db: Session = Depends(get_db),
+    authorization: str = Header(None)
 ):
+    """
+    Answer question about YouTube video using LLM with retrieved context
+    This endpoint uses RAG (Retrieval-Augmented Generation) to provide accurate answers
+    """
     try:
         if not payload.query or not payload.query.strip():
             raise HTTPException(status_code=400, detail="Query cannot be empty")
         
         query_text = payload.query.strip()
-        logger.info(f"Processing query: '{query_text[:50]}...'")
+        logger.info(f"Processing QA query: '{query_text[:50]}...'")
+        
+        # Get current user from token
+        current_user = None
+        if authorization:
+            try:
+                # Extract token from "Bearer <token>"
+                token = authorization.replace("Bearer ", "").strip()
+                if token:
+                    payload_data = decode_token(token)
+                    username = payload_data.get("sub")
+                    if username:
+                        current_user = db.query(User).filter(User.username == username).first()
+            except Exception as e:
+                logger.debug(f"Could not extract user from token: {str(e)}")
+                pass
+        
+        # Auto-detect user_id from token if not provided
+        user_id = payload.user_id
+        if not user_id and current_user:
+            user_id = current_user.id
+            logger.info(f"Auto-detected user_id: {user_id} from token")
         
         youtube_video_id = payload.youtube_video_id if payload.youtube_video_id and payload.youtube_video_id != "string" else None
         video_id = payload.video_id if payload.video_id and payload.video_id > 0 else None
@@ -484,97 +529,407 @@ async def query_youtube_video(
             extracted_id = _extract_youtube_id(youtube_video_id)
             if extracted_id:
                 youtube_video_id = extracted_id
-                logger.info(f"Extracted YouTube video ID '{extracted_id}' from URL: {payload.youtube_video_id[:50]}...")
             elif len(youtube_video_id) != 11:
                 raise HTTPException(
                     status_code=400,
                     detail=f"Invalid YouTube video ID format. Expected 11 characters or valid YouTube URL, got: {youtube_video_id[:50]}"
                 )
         
-        if youtube_video_id:
-            logger.info(f"Filtering by YouTube video ID: {youtube_video_id}")
+        # Get video info
+        video_info = None
         if video_id:
-            logger.info(f"Filtering by video ID: {video_id}")
+            video = db.query(YouTubeVideo).filter(YouTubeVideo.id == video_id).first()
+            if video:
+                video_info = {
+                    "video_id": video.id,
+                    "youtube_video_id": video.video_id,
+                    "title": video.title,
+                    "channel_name": video.channel_name,
+                    "duration_seconds": video.duration_seconds,
+                    "video_url": video.video_url
+                }
+        elif youtube_video_id:
+            video = db.query(YouTubeVideo).filter(YouTubeVideo.video_id == youtube_video_id).first()
+            if video:
+                video_info = {
+                    "video_id": video.id,
+                    "youtube_video_id": video.video_id,
+                    "title": video.title,
+                    "channel_name": video.channel_name,
+                    "duration_seconds": video.duration_seconds,
+                    "video_url": video.video_url
+                }
+                video_id = video.id
         
-        if payload.similarity_threshold is not None:
-            if payload.similarity_threshold == 0:
-                similarity_threshold = None
-                logger.info("Similarity threshold set to 0, searching without threshold (returning all matches)")
-            elif payload.similarity_threshold > 0:
-                similarity_threshold = payload.similarity_threshold
-                logger.info(f"Using custom similarity threshold: {similarity_threshold}")
-            else:
-                similarity_threshold = None
-                logger.warning(f"Invalid similarity threshold {payload.similarity_threshold}, using no threshold")
-        else:
-            similarity_threshold = settings.SIMILARITY_THRESHOLD
-            logger.info(f"Using default similarity threshold: {similarity_threshold}")
+        if not video_info:
+            raise HTTPException(
+                status_code=404,
+                detail="Video not found. Please process the video first using POST /api/youtube/process"
+            )
         
-        retrieval_service = RetrievalService(
-            similarity_threshold=similarity_threshold,
-            default_top_k=payload.top_k
-        )
+        # Use advanced RAG engine for retrieval
+        similarity_threshold = payload.similarity_threshold if payload.similarity_threshold is not None else settings.SIMILARITY_THRESHOLD
         
         try:
-            results = retrieval_service.search(
+            # Get RAG engine (uses advanced retrieval with query expansion, reranking, etc.)
+            rag_engine = get_rag_engine(
+                similarity_threshold=similarity_threshold,
+                default_top_k=payload.top_k,
+                rerank_top_k=payload.top_k,
+                use_query_expansion=True,
+                use_reranking=True,
+                use_diversity=True
+            )
+            
+            # Retrieve with RAG pipeline
+            retrieval_result = rag_engine.retrieve(
                 query=query_text,
                 top_k=payload.top_k,
-                similarity_threshold=similarity_threshold,
                 video_id=video_id,
                 youtube_video_id=youtube_video_id,
-                min_confidence=payload.min_confidence
+                similarity_threshold=similarity_threshold,
+                max_context_tokens=settings.LLM_MAX_CONTEXT_TOKENS,
+                use_cache=True
             )
+            
+            results = retrieval_result.get("chunks", [])
+            logger.info(
+                f"RAG retrieval: {retrieval_result['chunks_used']}/{retrieval_result['total_chunks_retrieved']} "
+                f"chunks used (time: {retrieval_result['retrieval_time']:.3f}s)"
+            )
+            
         except Exception as e:
-            logger.error(f"Search failed: {str(e)}")
-            raise HTTPException(status_code=500, detail=f"Search failed: {str(e)}") from e
-        finally:
-            retrieval_service.close()
+            logger.error(f"RAG retrieval failed: {str(e)}, falling back to basic retrieval")
+            # Fallback to basic retrieval
+            retrieval_service = RetrievalService(
+                similarity_threshold=similarity_threshold,
+                default_top_k=payload.top_k
+            )
+            try:
+                results = retrieval_service.search(
+                    query=query_text,
+                    top_k=payload.top_k,
+                    similarity_threshold=similarity_threshold,
+                    video_id=video_id,
+                    youtube_video_id=youtube_video_id
+                )
+            finally:
+                retrieval_service.close()
         
-        enhanced_results = []
-        for result in results:
-            video_id = result.get("video_id")
-            youtube_video_id = result.get("youtube_video_id")
-            video_info = None
-            if video_id:
-                video = db.query(YouTubeVideo).filter(YouTubeVideo.id == video_id).first()
-                if video:
-                    video_info = {
-                        "video_id": video.id,
-                        "youtube_video_id": video.video_id,
-                        "title": video.title,
-                        "channel_name": video.channel_name,
-                        "duration_seconds": video.duration_seconds,
-                        "video_url": video.video_url
-                    }
-            elif youtube_video_id:
-                video = db.query(YouTubeVideo).filter(YouTubeVideo.video_id == youtube_video_id).first()
-                if video:
-                    video_info = {
-                        "video_id": video.id,
-                        "youtube_video_id": video.video_id,
-                        "title": video.title,
-                        "channel_name": video.channel_name,
-                        "duration_seconds": video.duration_seconds,
-                        "video_url": video.video_url
-                    }
-            
-            enhanced_result = result.copy()
-            if video_info:
-                enhanced_result["video_info"] = video_info
-            
-            enhanced_results.append(enhanced_result)
+        if not results:
+            return {
+                "status": "success",
+                "query": query_text,
+                "answer": "I couldn't find relevant information in the video transcript to answer this question.",
+                "sources": [],
+                "confidence": 0.0,
+                "results_count": 0
+            }
         
-        return {
-            "status": "success",
-            "query": payload.query,
-            "results_count": len(enhanced_results),
-            "results": enhanced_results
-        }
+        # Use LLM to generate answer if requested
+        if payload.use_llm:
+            try:
+                qa_chain = get_qa_chain(temperature=payload.temperature)
+                qa_result = qa_chain.answer_question(
+                    question=query_text,
+                    context_chunks=results,
+                    video_info=video_info,
+                    combine_chunks=True,
+                    include_sources=payload.include_sources
+                )
+                
+                # Save to database if requested
+                qa_history_id = None
+                if payload.save_history and user_id and user_id > 0:
+                    try:
+                        # Verify user exists
+                        user = db.query(User).filter(User.id == user_id).first()
+                        if user:
+                            qa_history = YouTubeQAHistory(
+                                user_id=user_id,
+                                video_id=video_id,
+                                question=query_text,
+                                answer=qa_result.get("answer", ""),
+                                confidence=qa_result.get("confidence", 0.0),
+                                sources=qa_result.get("sources", []),
+                                model_name=qa_result.get("model", "llama-3.1-8b-instruct"),
+                                tokens_used=qa_result.get("tokens_used", 0),
+                                chunks_used=qa_result.get("chunks_used", len(results))
+                            )
+                            db.add(qa_history)
+                            db.commit()
+                            db.refresh(qa_history)
+                            qa_history_id = qa_history.id
+                            logger.info(f"QA history saved with ID: {qa_history_id}")
+                    except Exception as e:
+                        logger.warning(f"Failed to save QA history: {str(e)}")
+                        db.rollback()
+                
+                return {
+                    "status": "success",
+                    "query": query_text,
+                    "answer": qa_result.get("answer", ""),
+                    "sources": qa_result.get("sources", []),
+                    "confidence": qa_result.get("confidence", 0.0),
+                    "tokens_used": qa_result.get("tokens_used", 0),
+                    "chunks_used": qa_result.get("chunks_used", len(results)),
+                    "model": qa_result.get("model", "llama-3.1-8b-instruct"),
+                    "results_count": len(results),
+                    "qa_history_id": qa_history_id,
+                    "retrieved_chunks": results if not payload.include_sources else None
+                }
+            except Exception as e:
+                logger.error(f"LLM QA generation failed: {str(e)}")
+                # Fallback to simple retrieval results
+                return {
+                    "status": "partial",
+                    "query": query_text,
+                    "answer": f"LLM generation failed: {str(e)}. Here are the retrieved chunks:",
+                    "sources": [
+                        {
+                            "timestamp": f"{r.get('start_time', 0):.0f}s - {r.get('end_time', 0):.0f}s",
+                            "text_preview": r.get("text", "")[:200]
+                        }
+                        for r in results[:5]
+                    ],
+                    "confidence": 0.0,
+                    "error": str(e),
+                    "results_count": len(results),
+                    "retrieved_chunks": results
+                }
+        else:
+            # Return just retrieval results
+            return {
+                "status": "success",
+                "query": query_text,
+                "answer": "LLM generation disabled. Retrieved chunks provided.",
+                "sources": [
+                    {
+                        "timestamp": f"{r.get('start_time', 0):.0f}s - {r.get('end_time', 0):.0f}s",
+                        "text_preview": r.get("text", "")[:200],
+                        "similarity_score": r.get("similarity_score", 0.0)
+                    }
+                    for r in results
+                ],
+                "confidence": results[0].get("similarity_score", 0.0) if results else 0.0,
+                "results_count": len(results),
+                "retrieved_chunks": results
+            }
         
     except HTTPException:
         raise
     except Exception as error:
-        logger.exception("Query failed")
+        logger.exception("QA failed")
+        raise HTTPException(status_code=500, detail=str(error)) from error
+
+
+@router.post("/summarize")
+async def summarize_youtube_video(
+    payload: YouTubeSummarizeRequest,
+    db: Session = Depends(get_db),
+    authorization: str = Header(None)
+):
+    """
+    Generate summary of YouTube video transcript using LLM
+    """
+    try:
+        # Get current user from token
+        current_user = None
+        if authorization:
+            try:
+                # Extract token from "Bearer <token>"
+                token = authorization.replace("Bearer ", "").strip()
+                if token:
+                    payload_data = decode_token(token)
+                    username = payload_data.get("sub")
+                    if username:
+                        current_user = db.query(User).filter(User.username == username).first()
+            except Exception as e:
+                logger.debug(f"Could not extract user from token: {str(e)}")
+                pass
+        
+        # Auto-detect user_id from token if not provided
+        user_id = payload.user_id
+        if not user_id and current_user:
+            user_id = current_user.id
+            logger.info(f"Auto-detected user_id: {user_id} from token")
+        
+        youtube_video_id = payload.youtube_video_id if payload.youtube_video_id and payload.youtube_video_id != "string" else None
+        video_id = payload.video_id if payload.video_id and payload.video_id > 0 else None
+        
+        if youtube_video_id:
+            extracted_id = _extract_youtube_id(youtube_video_id)
+            if extracted_id:
+                youtube_video_id = extracted_id
+            elif len(youtube_video_id) != 11:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Invalid YouTube video ID format. Expected 11 characters or valid YouTube URL"
+                )
+        
+        # Get video
+        video = None
+        if video_id:
+            video = db.query(YouTubeVideo).filter(YouTubeVideo.id == video_id).first()
+        elif youtube_video_id:
+            video = db.query(YouTubeVideo).filter(YouTubeVideo.video_id == youtube_video_id).first()
+        
+        if not video:
+            raise HTTPException(
+                status_code=404,
+                detail="Video not found. Please process the video first using POST /api/youtube/process"
+            )
+        
+        if not video.is_transcribed:
+            raise HTTPException(
+                status_code=400,
+                detail="Video has not been transcribed yet. Please process the video first."
+            )
+        
+        # Check if summary already exists for this user and video
+        existing_summary = None
+        if user_id and user_id > 0:
+            existing_summary = db.query(YouTubeSummaryHistory).filter(
+                YouTubeSummaryHistory.user_id == user_id,
+                YouTubeSummaryHistory.video_id == video.id,
+                YouTubeSummaryHistory.summary_type == payload.summary_type,
+                YouTubeSummaryHistory.use_sections == payload.use_sections
+            ).order_by(YouTubeSummaryHistory.created_at.desc()).first()
+        
+        # If summary exists and user didn't request to regenerate, return existing
+        if existing_summary and not payload.force:
+            logger.info(f"Returning existing summary (ID: {existing_summary.id}) for video {video.id}, user {user_id}")
+            return {
+                "status": "success",
+                "video_id": video.id,
+                "youtube_video_id": video.video_id,
+                "video_title": video.title,
+                "summary_history_id": existing_summary.id,
+                "summary": existing_summary.summary,
+                "summary_type": existing_summary.summary_type,
+                "key_points": existing_summary.key_points or [],
+                "key_points_count": existing_summary.key_points_count or 0,
+                "sections": existing_summary.sections if existing_summary.use_sections else None,
+                "model": existing_summary.model_name or "llama-3.1-8b-instruct",
+                "tokens_used": existing_summary.tokens_used or 0,
+                "from_cache": True
+            }
+        
+        # Get video info
+        video_info = {
+            "video_id": video.id,
+            "youtube_video_id": video.video_id,
+            "title": video.title,
+            "channel_name": video.channel_name,
+            "duration_seconds": video.duration_seconds,
+            "video_url": video.video_url
+        }
+        
+        # Get transcript
+        transcripts = db.query(YouTubeTranscript).filter(
+            YouTubeTranscript.video_id == video.id
+        ).order_by(YouTubeTranscript.segment_index).all()
+        
+        if not transcripts:
+            raise HTTPException(
+                status_code=404,
+                detail="No transcript found for this video"
+            )
+        
+        # Build transcript text
+        transcript_text = clean_text(" ".join([t.segment_text for t in transcripts]))
+        
+        if not transcript_text or len(transcript_text.strip()) < 50:
+            raise HTTPException(
+                status_code=400,
+                detail="Transcript is too short to summarize"
+            )
+        
+        # Get summarization engine
+        try:
+            summarization_engine = get_summarization_engine()
+            
+            if payload.use_sections:
+                # Get chunks as sections
+                chunks = db.query(YouTubeTranscriptChunk).filter(
+                    YouTubeTranscriptChunk.video_id == video.id
+                ).order_by(YouTubeTranscriptChunk.chunk_index).all()
+                
+                sections = [
+                    {
+                        "text": clean_text(chunk.text),
+                        "start_time": chunk.start_time,
+                        "end_time": chunk.end_time,
+                        "chunk_index": chunk.chunk_index
+                    }
+                    for chunk in chunks[:20]  # Limit to 20 sections
+                ]
+                
+                if sections:
+                    result = summarization_engine.summarize_by_sections(
+                        sections=sections,
+                        video_info=video_info
+                    )
+                else:
+                    # Fallback to full transcript
+                    result = summarization_engine.summarize_transcript(
+                        transcript_text=transcript_text,
+                        summary_type=payload.summary_type,
+                        video_info=video_info
+                    )
+            else:
+                result = summarization_engine.summarize_transcript(
+                    transcript_text=transcript_text,
+                    summary_type=payload.summary_type,
+                    video_info=video_info
+                )
+            
+            # Save to database if requested
+            summary_history_id = None
+            if payload.save_history and user_id and user_id > 0:
+                try:
+                    # Verify user exists
+                    user = db.query(User).filter(User.id == user_id).first()
+                    if user:
+                        summary_history = YouTubeSummaryHistory(
+                            user_id=user_id,
+                            video_id=video.id,
+                            summary=result.get("summary", ""),
+                            summary_type=payload.summary_type,
+                            key_points=result.get("key_points", []),
+                            key_points_count=result.get("key_points_count", 0),
+                            model_name=result.get("model", "llama-3.1-8b-instruct"),
+                            tokens_used=result.get("tokens_used", 0),
+                            sections=result.get("sections", []) if payload.use_sections else None,
+                            use_sections=payload.use_sections
+                        )
+                        db.add(summary_history)
+                        db.commit()
+                        db.refresh(summary_history)
+                        summary_history_id = summary_history.id
+                        logger.info(f"Summary history saved with ID: {summary_history_id}")
+                except Exception as e:
+                    logger.warning(f"Failed to save summary history: {str(e)}")
+                    db.rollback()
+            
+            return {
+                "status": "success",
+                "video_id": video.id,
+                "youtube_video_id": video.video_id,
+                "video_title": video.title,
+                "summary_history_id": summary_history_id,
+                "from_cache": False,
+                **result
+            }
+            
+        except Exception as e:
+            logger.error(f"Summarization failed: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Summarization failed: {str(e)}") from e
+        
+    except HTTPException:
+        raise
+    except Exception as error:
+        logger.exception("Summarization failed")
         raise HTTPException(status_code=500, detail=str(error)) from error
 
 
@@ -589,14 +944,7 @@ async def get_youtube_video_info(
         if not video:
             raise HTTPException(status_code=404, detail="Video not found")
         
-        chunks_count = db.query(YouTubeTranscriptChunk).filter(
-            YouTubeTranscriptChunk.video_id == video.id
-        ).count()
-        
-        segments_count = db.query(YouTubeTranscript).filter(
-            YouTubeTranscript.video_id == video.id
-        ).count()
-        
+        # Use stored counts instead of querying (prevents connection leaks)
         return {
             "status": "success",
             "video": {
@@ -614,8 +962,8 @@ async def get_youtube_video_info(
                 "is_downloaded": video.is_downloaded,
                 "is_transcribed": video.is_transcribed,
                 "is_indexed": video.is_indexed,
-                "total_segments": segments_count,
-                "total_chunks": chunks_count,
+                "total_segments": video.total_segments or 0,
+                "total_chunks": video.total_chunks or 0,
                 "chunk_strategy": video.chunk_strategy,
                 "transcription_model": video.transcription_model,
                 "transcription_accuracy": video.transcription_accuracy,
@@ -675,6 +1023,149 @@ async def get_youtube_video_info_by_youtube_id(
     except Exception as error:
         logger.exception("Failed to get video info")
         raise HTTPException(status_code=500, detail=str(error)) from error
+
+
+@router.get("/videos")
+async def list_youtube_videos(
+    db: Session = Depends(get_db),
+    limit: int = 100,
+    offset: int = 0
+):
+    """List all processed YouTube videos"""
+    try:
+        videos = db.query(YouTubeVideo).order_by(YouTubeVideo.created_at.desc()).offset(offset).limit(limit).all()
+        
+        video_list = []
+        for video in videos:
+            # Use stored counts from database instead of querying (prevents connection leaks)
+            video_list.append({
+                "id": video.id,
+                "video_id": video.video_id,
+                "title": video.title,
+                "description": video.description,
+                "channel_name": video.channel_name,
+                "channel_id": video.channel_id,
+                "duration_seconds": video.duration_seconds,
+                "view_count": video.view_count,
+                "like_count": video.like_count,
+                "published_at": video.published_at.isoformat() if video.published_at else None,
+                "video_url": video.video_url,
+                "is_downloaded": video.is_downloaded,
+                "is_transcribed": video.is_transcribed,
+                "is_indexed": video.is_indexed,
+                "total_segments": video.total_segments or 0,
+                "total_chunks": video.total_chunks or 0,
+                "chunk_strategy": video.chunk_strategy,
+                "transcription_model": video.transcription_model,
+                "transcription_accuracy": video.transcription_accuracy,
+                "created_at": video.created_at.isoformat() if video.created_at else None,
+                "transcribed_at": video.transcribed_at.isoformat() if video.transcribed_at else None,
+                "uploaded_at": video.created_at.isoformat() if video.created_at else None,
+            })
+        
+        return video_list
+        
+    except Exception as error:
+        logger.exception("Failed to list videos")
+        raise HTTPException(status_code=500, detail=str(error)) from error
+
+
+@router.get("/qa/history")
+async def get_qa_history(
+    user_id: int,
+    video_id: Optional[int] = None,
+    youtube_video_id: Optional[str] = None,
+    limit: int = 10,
+    offset: int = 0,
+    db: Session = Depends(get_db)
+):
+    """Get QA history for a user with pagination"""
+    try:
+        query = db.query(YouTubeQAHistory).filter(YouTubeQAHistory.user_id == user_id)
+        
+        if video_id:
+            query = query.filter(YouTubeQAHistory.video_id == video_id)
+        elif youtube_video_id:
+            video = db.query(YouTubeVideo).filter(YouTubeVideo.video_id == youtube_video_id).first()
+            if video:
+                query = query.filter(YouTubeQAHistory.video_id == video.id)
+        
+        # Get total count
+        total_count = query.count()
+        
+        # Get paginated results (ordered by created_at desc, so newest first)
+        history = query.order_by(YouTubeQAHistory.created_at.desc()).offset(offset).limit(limit).all()
+        
+        return {
+            "status": "success",
+            "count": len(history),
+            "total_count": total_count,
+            "limit": limit,
+            "offset": offset,
+            "has_more": (offset + limit) < total_count,
+            "history": [
+                {
+                    "id": h.id,
+                    "question": h.question,
+                    "answer": h.answer,
+                    "confidence": h.confidence,
+                    "sources": h.sources,
+                    "model_name": h.model_name,
+                    "tokens_used": h.tokens_used,
+                    "video_id": h.video_id,
+                    "created_at": h.created_at.isoformat() if h.created_at else None
+                }
+                for h in history
+            ]
+        }
+    except Exception as e:
+        logger.error(f"Failed to get QA history: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.get("/summarize/history")
+async def get_summary_history(
+    user_id: int,
+    video_id: Optional[int] = None,
+    youtube_video_id: Optional[str] = None,
+    limit: int = 50,
+    db: Session = Depends(get_db)
+):
+    """Get summary history for a user"""
+    try:
+        query = db.query(YouTubeSummaryHistory).filter(YouTubeSummaryHistory.user_id == user_id)
+        
+        if video_id:
+            query = query.filter(YouTubeSummaryHistory.video_id == video_id)
+        elif youtube_video_id:
+            video = db.query(YouTubeVideo).filter(YouTubeVideo.video_id == youtube_video_id).first()
+            if video:
+                query = query.filter(YouTubeSummaryHistory.video_id == video.id)
+        
+        history = query.order_by(YouTubeSummaryHistory.created_at.desc()).limit(limit).all()
+        
+        return {
+            "status": "success",
+            "count": len(history),
+            "history": [
+                {
+                    "id": h.id,
+                    "summary": h.summary,
+                    "summary_type": h.summary_type,
+                    "key_points": h.key_points,
+                    "key_points_count": h.key_points_count,
+                    "model_name": h.model_name,
+                    "tokens_used": h.tokens_used,
+                    "video_id": h.video_id,
+                    "use_sections": h.use_sections,
+                    "created_at": h.created_at.isoformat() if h.created_at else None
+                }
+                for h in history
+            ]
+        }
+    except Exception as e:
+        logger.error(f"Failed to get summary history: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.get("/health")

@@ -18,6 +18,8 @@ class User(Base):
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
     
     youtube_videos = relationship("YouTubeVideo", back_populates="owner", cascade="all, delete-orphan")
+    qa_history = relationship("YouTubeQAHistory", back_populates="user", cascade="all, delete-orphan")
+    summary_history = relationship("YouTubeSummaryHistory", back_populates="user", cascade="all, delete-orphan")
 
 
 class YouTubeVideo(Base):
@@ -61,6 +63,8 @@ class YouTubeVideo(Base):
     embeddings = relationship("YouTubeEmbedding", back_populates="video", cascade="all, delete-orphan")
     audio_files = relationship("YouTubeAudioFile", back_populates="video", cascade="all, delete-orphan")
     chunks = relationship("YouTubeTranscriptChunk", back_populates="video", cascade="all, delete-orphan")
+    qa_history = relationship("YouTubeQAHistory", back_populates="video", cascade="all, delete-orphan")
+    summary_history = relationship("YouTubeSummaryHistory", back_populates="video", cascade="all, delete-orphan")
 
 
 class YouTubeTranscript(Base):
@@ -157,3 +161,60 @@ class YouTubeTranscriptChunk(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     video = relationship("YouTubeVideo", back_populates="chunks")
+
+
+class YouTubeQAHistory(Base):
+    """Store QA history for users"""
+    __tablename__ = "youtube_qa_history"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    video_id = Column(Integer, ForeignKey("youtube_videos.id"), nullable=False, index=True)
+    
+    question = Column(Text, nullable=False)
+    answer = Column(Text, nullable=False)
+    confidence = Column(Float)
+    
+    # Store sources as JSON
+    sources = Column(JSONB)
+    
+    # Model info
+    model_name = Column(String(100), default="llama-3.1-8b-instruct")
+    tokens_used = Column(Integer)
+    chunks_used = Column(Integer)
+    
+    # Metadata
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    
+    user = relationship("User", back_populates="qa_history")
+    video = relationship("YouTubeVideo", back_populates="qa_history")
+
+
+class YouTubeSummaryHistory(Base):
+    """Store summary history for users"""
+    __tablename__ = "youtube_summary_history"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    video_id = Column(Integer, ForeignKey("youtube_videos.id"), nullable=False, index=True)
+    
+    summary = Column(Text, nullable=False)
+    summary_type = Column(String(50), default="medium")  # short, medium, detailed
+    
+    # Store key points as JSON
+    key_points = Column(JSONB)
+    key_points_count = Column(Integer, default=0)
+    
+    # Model info
+    model_name = Column(String(100), default="llama-3.1-8b-instruct")
+    tokens_used = Column(Integer)
+    
+    # Section-based summary (if used)
+    sections = Column(JSONB)
+    use_sections = Column(Boolean, default=False)
+    
+    # Metadata
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    
+    user = relationship("User", back_populates="summary_history")
+    video = relationship("YouTubeVideo", back_populates="summary_history")

@@ -70,6 +70,26 @@ class Settings:
     WHISPER_TEMPERATURE = float(os.getenv("WHISPER_TEMPERATURE", "0.0"))  
     WHISPER_COMPRESSION_RATIO_THRESHOLD = float(os.getenv("WHISPER_COMPRESSION_RATIO_THRESHOLD", "2.4"))  
     WHISPER_LOGPROB_THRESHOLD = float(os.getenv("WHISPER_LOGPROB_THRESHOLD", "-1.0"))  
+    
+    # LLM Settings
+    LLM_MODEL_TYPE = os.getenv("LLM_MODEL_TYPE", "llama").lower() 
+    LLM_MODEL_PATH = os.getenv("LLM_MODEL_PATH", None)
+    LLM_N_CTX = int(os.getenv("LLM_N_CTX", "2048")) 
+    LLM_N_THREADS = int(os.getenv("LLM_N_THREADS", "4"))
+    LLM_N_GPU_LAYERS = int(os.getenv("LLM_N_GPU_LAYERS", "0")) 
+    LLM_TEMPERATURE = float(os.getenv("LLM_TEMPERATURE", "0.7")) 
+    LLM_TOP_P = float(os.getenv("LLM_TOP_P", "0.9")) 
+    LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "512"))  
+    LLM_REPEAT_PENALTY = float(os.getenv("LLM_REPEAT_PENALTY", "1.1"))  
+    
+    # LLM Model Download Settings
+    LLAMA_MODEL_NAME = os.getenv("LLAMA_MODEL_NAME", "llama-3-8b-instruct-q4_K_M.gguf")
+    LLAMA_HF_REPO = os.getenv("LLAMA_HF_REPO", "bartowski/Llama-3-8B-Instruct-GGUF")
+    LLAMA_MODEL_FILE = os.getenv("LLAMA_MODEL_FILE", "llama-3-8b-instruct.Q4_K_M.gguf")
+    
+    # Context Management
+    LLM_MAX_CONTEXT_TOKENS = int(os.getenv("LLM_MAX_CONTEXT_TOKENS", "3000"))  # Max context tokens
+    LLM_SYSTEM_PROMPT_TOKENS = int(os.getenv("LLM_SYSTEM_PROMPT_TOKENS", "200"))  # System prompt tokens
 
 _settings_instance: Optional[Settings] = None
 

@@ -3,7 +3,6 @@ import os
 from pathlib import Path
 import numpy as np
 
-# Add backend to path
 backend_path = Path(__file__).parent.parent
 sys.path.insert(0, str(backend_path))
 
@@ -14,7 +13,7 @@ settings = get_settings()
 
 _use_memory_mode = None
 _test_chunk_ids = []
-_shared_vector_store = None  # Shared instance for in-memory mode
+_shared_vector_store = None 
 
 def get_qdrant_store():
     """Get QdrantVectorStore with automatic fallback to in-memory mode"""
@@ -37,8 +36,7 @@ def get_qdrant_store():
                 _use_memory_mode = True
                 print(f"⚠️  Qdrant server not available: {str(e)[:80]}")
                 print("🔄 Falling back to in-memory mode for testing")
-    
-    # For in-memory mode, reuse same instance to maintain collection state
+
     if _use_memory_mode:
         if _shared_vector_store is None:
             _shared_vector_store = QdrantVectorStore(use_memory=True)
@@ -96,7 +94,7 @@ def test_collection_creation():
         created = vector_store.create_collection(recreate=True)
         
         if created:
-            # Get collection info
+
             info = vector_store.get_collection_info()
             print(f"\n✓ Collection created successfully")
             print(f"  - Name: {info['name']}")
@@ -132,8 +130,7 @@ def test_metadata_schema():
     try:
         vector_store = get_qdrant_store()
         vector_store.ensure_collection_exists()
-        
-        # Create sample chunks with proper metadata
+
         import uuid
         chunk_id_1 = str(uuid.uuid4())
         chunk_id_2 = str(uuid.uuid4())
@@ -191,7 +188,7 @@ def test_metadata_schema():
         print(f"✓ Failed: {result['failed_count']}")
         
         if result['indexed_count'] > 0:
-            # Verify by searching
+
             print("\nTesting search functionality...")
             query_vector = np.random.rand(vector_store.vector_size).tolist()
             search_results = vector_store.search(
@@ -205,8 +202,7 @@ def test_metadata_schema():
                 print(f"  - First result ID: {search_results[0]['id']}")
                 print(f"  - First result score: {search_results[0]['score']:.4f}")
                 print(f"  - First result payload keys: {list(search_results[0]['payload'].keys())}")
-            
-            # Verify metadata fields
+
             if search_results and search_results[0]['payload']:
                 payload = search_results[0]['payload']
                 required_fields = ['video_id', 'chunk_id', 'text', 'start_time', 'end_time', 'timestamp']
@@ -251,9 +247,7 @@ def test_connection_pooling():
                 operations.append(("health_check", True))
             except Exception as e:
                 operations.append(("health_check", False))
-        
-        # Test collection info retrieval
-        # Ensure collection exists first (might have been created in previous test)
+
         try:
             vector_store.ensure_collection_exists()
             info = vector_store.get_collection_info()
@@ -272,7 +266,7 @@ def test_connection_pooling():
             return True
         else:
             print(f"\n⚠️  Some operations failed (this might be expected)")
-            return successful >= total * 0.8  # 80% success rate is acceptable
+            return successful >= total * 0.8  
             
     except Exception as e:
         print(f"\n❌ Unexpected error: {str(e)}")
@@ -291,19 +285,19 @@ def cleanup_test_data():
         try:
             if _test_chunk_ids:
                 try:
-                    # Ensure collection exists before deleting
+
                     vector_store.ensure_collection_exists()
-                    # Check if points exist by trying to retrieve them first
+
                     try:
                         existing_points = vector_store.get_points_by_ids(_test_chunk_ids, with_payload=False)
                         if existing_points:
                             deleted = vector_store.delete_points(_test_chunk_ids)
                         else:
-                            deleted = True  # Points don't exist, consider as deleted
+                            deleted = True 
                     except Exception:
-                        deleted = True  # If retrieval fails, assume points don't exist
+                        deleted = True  
                 except Exception as e:
-                    # In-memory mode may have issues with point IDs after collection recreation
+
                     deleted = True
             else:
                 deleted = True
@@ -314,10 +308,7 @@ def cleanup_test_data():
             print("✓ Test points deleted")
         else:
             print("⚠️  Could not delete test points (may not exist)")
-        
-        # Optionally delete collection (commented out to preserve data)
-        # vector_store.delete_collection()
-        # print("✓ Test collection deleted")
+
         
     except Exception as e:
         print(f"⚠️  Cleanup error (non-critical): {str(e)}")

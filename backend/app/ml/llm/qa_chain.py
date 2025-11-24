@@ -1,0 +1,331 @@
+
+from typing import List, Dict, Any, Optional
+from app.ml.llm.llama_runner import (
+    get_llama_model,
+    format_llama_prompt,
+    generate_response,
+    truncate_context,
+    estimate_tokens
+)
+from app.ml.llm.prompt_templates import PromptTemplates
+from app.core.config import get_settings
+from app.core.utils import get_logger
+
+settings = get_settings()
+logger = get_logger(__name__)
+
+
+class QAChain:
+    
+    def __init__(
+        self,
+        max_context_tokens: Optional[int] = None,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None
+    ):
+        self.max_context_tokens = max_context_tokens or settings.LLM_MAX_CONTEXT_TOKENS
+        self.temperature = temperature or settings.LLM_TEMPERATURE
+        self.max_tokens = max_tokens or settings.LLM_MAX_TOKENS
+        
+        # Verify model is loaded
+        if not get_llama_model():
+            logger.warning("Llama-3 model not loaded. Will attempt to load on first use.")
+    
+    def _format_context_chunks(
+        self,
+        chunks: List[Dict[str, Any]],
+        max_tokens: int
+    ) -> List[Dict[str, Any]]:
+
+        if not chunks:
+            return []
+        
+        # Sort by similarity score (descending)
+        sorted_chunks = sorted(
+            chunks,
+            key=lambda x: x.get("similarity_score", 0.0),
+            reverse=True
+        )
+        
+        # Select chunks that fit within token limit
+        selected_chunks = []
+        total_tokens = 0
+        
+        for chunk in sorted_chunks:
+            chunk_text = chunk.get("text", "").strip()
+            chunk_tokens = estimate_tokens(chunk_text)
+            
+            if total_tokens + chunk_tokens <= max_tokens:
+                selected_chunks.append(chunk)
+                total_tokens += chunk_tokens
+            else:
+                # Try to fit partial chunk if there's space
+                remaining_tokens = max_tokens - total_tokens
+                if remaining_tokens > 100:  # Only if significant space remains
+                    # Truncate chunk text
+                    truncated_text = truncate_context(chunk_text, remaining_tokens)
+                    chunk_copy = chunk.copy()
+                    chunk_copy["text"] = truncated_text
+                    selected_chunks.append(chunk_copy)
+                break
+        
+        logger.info(
+            f"Selected {len(selected_chunks)}/{len(chunks)} chunks "
+            f"(~{total_tokens} tokens) for context"
+        )
+        
+        return selected_chunks
+    
+    def _combine_chunks_intelligently(
+        self,
+        chunks: List[Dict[str, Any]]
+    ) -> List[Dict[str, Any]]:
+
+        if not chunks:
+            return []
+        
+        # Sort by start_time
+        sorted_chunks = sorted(chunks, key=lambda x: x.get("start_time", 0.0))
+        
+        combined = []
+        current_group = [sorted_chunks[0]]
+        
+        for chunk in sorted_chunks[1:]:
+            last_chunk = current_group[-1]
+            last_end = last_chunk.get("end_time", 0.0)
+            current_start = chunk.get("start_time", 0.0)
+            
+            # If chunks are close (within 30 seconds) or overlapping, combine them
+            if current_start - last_end < 30.0:
+                current_group.append(chunk)
+            else:
+                # Save current group and start new one
+                combined.append(self._merge_chunk_group(current_group))
+                current_group = [chunk]
+        
+        # Add last group
+        if current_group:
+            combined.append(self._merge_chunk_group(current_group))
+        
+        return combined
+    
+    def _merge_chunk_group(self, chunks: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Merge a group of chunks into a single chunk"""
+        if len(chunks) == 1:
+            return chunks[0]
+        
+        # Combine text
+        texts = [chunk.get("text", "").strip() for chunk in chunks]
+        combined_text = " ".join(texts)
+        
+        # Get time range
+        start_time = min(chunk.get("start_time", 0.0) for chunk in chunks)
+        end_time = max(chunk.get("end_time", 0.0) for chunk in chunks)
+        
+        # Average similarity score
+        similarities = [chunk.get("similarity_score", 0.0) for chunk in chunks]
+        avg_similarity = sum(similarities) / len(similarities) if similarities else 0.0
+        
+        return {
+            "text": combined_text,
+            "start_time": start_time,
+            "end_time": end_time,
+            "duration": end_time - start_time,
+            "similarity_score": avg_similarity,
+            "num_chunks_merged": len(chunks),
+            "video_id": chunks[0].get("video_id"),
+            "youtube_video_id": chunks[0].get("youtube_video_id"),
+            "metadata": chunks[0].get("metadata", {})
+        }
+    
+    def answer_question(
+        self,
+        question: str,
+        context_chunks: List[Dict[str, Any]],
+        video_info: Optional[Dict[str, Any]] = None,
+        combine_chunks: bool = True,
+        include_sources: bool = True
+    ) -> Dict[str, Any]:
+
+        if not question or not question.strip():
+            raise ValueError("Question cannot be empty")
+        
+        if not context_chunks:
+            return {
+                "answer": "I don't have enough context to answer this question. Please ensure the video has been processed and indexed.",
+                "sources": [],
+                "confidence": 0.0,
+                "tokens_used": 0,
+                "error": "No context chunks provided"
+            }
+        
+        try:
+            # Prepare context chunks
+            if combine_chunks:
+                context_chunks = self._combine_chunks_intelligently(context_chunks)
+            
+            # Format context to fit within token limit
+            # Reserve tokens for: system prompt, question, response, formatting
+            reserved_tokens = (
+                settings.LLM_SYSTEM_PROMPT_TOKENS +
+                estimate_tokens(question) +
+                self.max_tokens +
+                200  # Formatting overhead
+            )
+            available_context_tokens = self.max_context_tokens - reserved_tokens
+            
+            formatted_chunks = self._format_context_chunks(
+                context_chunks,
+                max_tokens=max(available_context_tokens, 500)  # Minimum 500 tokens
+            )
+            
+            if not formatted_chunks:
+                return {
+                    "answer": "I couldn't find relevant context to answer this question.",
+                    "sources": [],
+                    "confidence": 0.0,
+                    "tokens_used": 0,
+                    "error": "No chunks could be formatted"
+                }
+            
+            # Extract video info
+            video_title = None
+            video_duration = None
+            if video_info:
+                video_title = video_info.get("title")
+                video_duration = video_info.get("duration_seconds")
+            elif formatted_chunks:
+                metadata = formatted_chunks[0].get("metadata", {})
+                video_title = metadata.get("video_title")
+            
+            # Format prompt
+            user_message = PromptTemplates.format_qa_prompt(
+                question=question,
+                context_chunks=formatted_chunks,
+                video_title=video_title,
+                video_duration=video_duration
+            )
+            
+            # Format for Llama-3
+            full_prompt = format_llama_prompt(
+                system_prompt=PromptTemplates.YOUTUBE_QA_SYSTEM_PROMPT,
+                user_message=user_message
+            )
+            
+            # Generate response
+            logger.info(f"Generating answer for question: '{question[:50]}...'")
+            response = generate_response(
+                prompt=full_prompt,
+                max_tokens=self.max_tokens,
+                temperature=self.temperature,
+                top_p=settings.LLM_TOP_P,
+                repeat_penalty=settings.LLM_REPEAT_PENALTY
+            )
+            
+            answer_text = response.get("text", "").strip()
+            
+            # Extract sources and timestamps
+            sources = []
+            if include_sources:
+                sources = self._extract_sources(formatted_chunks, video_info)
+            
+            # Calculate confidence based on similarity scores
+            confidence = self._calculate_confidence(formatted_chunks)
+            
+            result = {
+                "answer": answer_text,
+                "sources": sources,
+                "confidence": confidence,
+                "tokens_used": response.get("tokens_total", 0),
+                "tokens_prompt": response.get("tokens_prompt", 0),
+                "tokens_generated": response.get("tokens_generated", 0),
+                "model": response.get("model", "llama-3.1-8b-instruct"),
+                "chunks_used": len(formatted_chunks),
+                "finish_reason": response.get("finish_reason", "unknown")
+            }
+            
+            logger.info(f"Generated answer using {result['tokens_used']} tokens, confidence: {confidence:.2f}")
+            
+            return result
+            
+        except Exception as e:
+            logger.error(f"QA generation failed: {str(e)}")
+            return {
+                "answer": f"An error occurred while generating the answer: {str(e)}",
+                "sources": [],
+                "confidence": 0.0,
+                "tokens_used": 0,
+                "error": str(e)
+            }
+    
+    def _extract_sources(
+        self,
+        chunks: List[Dict[str, Any]],
+        video_info: Optional[Dict[str, Any]] = None
+    ) -> List[Dict[str, Any]]:
+        """Extract source citations from chunks"""
+        sources = []
+        seen_timestamps = set()
+        
+        for chunk in chunks:
+            start_time = chunk.get("start_time", 0.0)
+            end_time = chunk.get("end_time", 0.0)
+            
+            # Create timestamp key to avoid duplicates
+            timestamp_key = f"{start_time:.1f}-{end_time:.1f}"
+            if timestamp_key in seen_timestamps:
+                continue
+            seen_timestamps.add(timestamp_key)
+            
+            # Format timestamp
+            start_min = int(start_time // 60)
+            start_sec = int(start_time % 60)
+            end_min = int(end_time // 60)
+            end_sec = int(end_time % 60)
+            
+            source = {
+                "timestamp": f"{start_min:02d}:{start_sec:02d} - {end_min:02d}:{end_sec:02d}",
+                "start_time": start_time,
+                "end_time": end_time,
+                "similarity_score": chunk.get("similarity_score", 0.0),
+                "text_preview": chunk.get("text", "")[:100] + "..." if len(chunk.get("text", "")) > 100 else chunk.get("text", "")
+            }
+            
+            if video_info:
+                source["video_title"] = video_info.get("title")
+                source["video_id"] = video_info.get("video_id")
+                source["youtube_video_id"] = video_info.get("youtube_video_id")
+            
+            sources.append(source)
+        
+        return sources
+    
+    def _calculate_confidence(self, chunks: List[Dict[str, Any]]) -> float:
+
+        if not chunks:
+            return 0.0
+        
+        similarities = [chunk.get("similarity_score", 0.0) for chunk in chunks]
+        
+        # Weighted average (higher weight for top chunks)
+        weights = [1.0 / (i + 1) for i in range(len(similarities))]
+        total_weight = sum(weights)
+        
+        weighted_avg = sum(s * w for s, w in zip(similarities, weights)) / total_weight
+        
+        # Normalize to 0-1 range (assuming similarity scores are 0-1)
+        confidence = min(max(weighted_avg, 0.0), 1.0)
+        
+        return round(confidence, 3)
+
+
+def get_qa_chain(
+    max_context_tokens: Optional[int] = None,
+    temperature: Optional[float] = None
+) -> QAChain:
+    """Get QA chain instance"""
+    return QAChain(
+        max_context_tokens=max_context_tokens,
+        temperature=temperature
+    )
+

@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Header
 from jose import JWTError, jwt
 from pydantic import BaseModel, EmailStr
 from sqlalchemy.orm import Session
@@ -107,6 +107,7 @@ async def login(payload: LoginRequest, db: Session = Depends(get_db)):
     token = jwt.encode(
         {
             "sub": user.username,
+            "user_id": user.id,  # Add user ID to token
             "exp": expire,
         },
         settings.jwt_secret_key,
@@ -123,3 +124,51 @@ def decode_token(token: str):
         )
     except JWTError as exc:
         raise HTTPException(status_code=401, detail="Invalid token") from exc
+
+
+def get_current_user(token: str = None, db: Session = None):
+    """Get current user from token"""
+    from fastapi import Depends, Header
+    from app.db.postgres import get_db
+    
+    if not token:
+        return None
+    
+    try:
+        payload = decode_token(token)
+        username = payload.get("sub")
+        if not username:
+            return None
+        
+        if not db:
+            return None
+        
+        user = db.query(User).filter(User.username == username).first()
+        return user
+    except Exception:
+        return None
+
+
+def get_current_user_dependency(
+    authorization: str = Header(None),
+    db: Session = Depends(get_db)
+):
+    """Dependency to get current user from Authorization header"""
+    if not authorization:
+        return None
+    
+    try:
+        # Extract token from "Bearer <token>"
+        token = authorization.replace("Bearer ", "").strip()
+        if not token:
+            return None
+        
+        payload = decode_token(token)
+        username = payload.get("sub")
+        if not username:
+            return None
+        
+        user = db.query(User).filter(User.username == username).first()
+        return user
+    except Exception:
+        return None
