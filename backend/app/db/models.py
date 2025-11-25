@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, Float, DateTime, Boolean, ForeignKey, LargeBinary
+from sqlalchemy import Column, Integer, String, Text, Float, DateTime, Boolean, ForeignKey, LargeBinary, UniqueConstraint
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from sqlalchemy.dialects.postgresql import JSONB
@@ -24,11 +24,14 @@ class User(Base):
 
 class YouTubeVideo(Base):
     __tablename__ = "youtube_videos"
+    __table_args__ = (
+        UniqueConstraint('user_id', 'video_id', name='uq_user_video_id'),
+    )
     
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     
-    video_id = Column(String(50), unique=True, nullable=False, index=True)
+    video_id = Column(String(50), nullable=False, index=True)
     video_url = Column(String(500), nullable=False)
     title = Column(String(500))
     description = Column(Text)
@@ -193,6 +196,9 @@ class YouTubeQAHistory(Base):
 class YouTubeSummaryHistory(Base):
     """Store summary history for users"""
     __tablename__ = "youtube_summary_history"
+    __table_args__ = (
+        UniqueConstraint('user_id', 'video_id', 'summary_type', 'use_sections', name='uq_user_video_summary_type'),
+    )
     
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)

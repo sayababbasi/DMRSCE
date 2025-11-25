@@ -78,7 +78,10 @@ def process_video(
                 except:
                     pass
 
-            video_record = db.query(YouTubeVideo).filter(YouTubeVideo.video_id == youtube_id).first()
+            video_record = db.query(YouTubeVideo).filter(
+                YouTubeVideo.video_id == youtube_id,
+                YouTubeVideo.user_id == user_id
+            ).first()
 
             if video_record:
                 logger.info("Video already exists (ID: %s), refreshing metadata", video_record.id)

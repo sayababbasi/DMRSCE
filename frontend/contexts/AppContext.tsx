@@ -61,22 +61,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Load messages from localStorage
+  // Load context from localStorage (but NOT messages - messages are loaded per context)
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      const storedMessages = localStorage.getItem('chat-messages');
-      if (storedMessages) {
-        try {
-          const parsed = JSON.parse(storedMessages);
-          setMessages(parsed.map((msg: any) => ({
-            ...msg,
-            timestamp: new Date(msg.timestamp),
-          })));
-        } catch (e) {
-          console.error('Failed to load messages:', e);
-        }
-      }
-
       const storedContext = localStorage.getItem('chat-context');
       if (storedContext) {
         try {
@@ -90,12 +77,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Save messages to localStorage
+  // Clear messages when context changes (don't persist messages across different videos/PDFs)
   useEffect(() => {
-    if (typeof window !== 'undefined' && messages.length > 0) {
-      localStorage.setItem('chat-messages', JSON.stringify(messages));
-    }
-  }, [messages]);
+    // Messages should be loaded from API per context, not from localStorage
+    // This ensures each video/PDF has its own separate chat history
+    setMessages([]);
+  }, [currentChatContext]);
 
   // Save context to localStorage
   useEffect(() => {

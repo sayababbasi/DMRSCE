@@ -109,6 +109,7 @@ export const YouTubeProcessor: React.FC<YouTubeProcessorProps> = ({ onProcessSuc
           disabled={processing || !url.trim()}
           isLoading={processing}
           variant="primary"
+          size="sm"
           className="w-full"
         >
           {processing ? (
@@ -117,10 +118,10 @@ export const YouTubeProcessor: React.FC<YouTubeProcessorProps> = ({ onProcessSuc
               Processing...
             </>
           ) : (
-            <>
-              <Youtube className="w-5 h-5 mr-2" />
-              Process Video
-            </>
+            <div className="flex w-full flex-col items-center justify-center gap-1">
+              <Youtube className="w-5 h-5" />
+              <span className="text-sm font-medium">Process Video</span>
+            </div>
           )}
         </Button>
 

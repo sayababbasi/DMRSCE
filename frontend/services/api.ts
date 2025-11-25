@@ -80,15 +80,29 @@ export const youtubeAPI = {
       use_llm: true
       // user_id will be auto-detected from token
     }),
-  summarize: (videoId: string, summaryType?: string, saveHistory?: boolean, signal?: AbortSignal) =>
+  summarize: (
+    videoId: string,
+    summaryType?: string,
+    options?: { saveHistory?: boolean; useSections?: boolean; force?: boolean; signal?: AbortSignal }
+  ) =>
     api.post('/api/youtube/summarize', { 
       youtube_video_id: videoId, 
       summary_type: summaryType || 'medium',
-      save_history: saveHistory ?? true
+      save_history: options?.saveHistory ?? true,
+      use_sections: options?.useSections ?? false,
+      force: options?.force ?? false
       // user_id will be auto-detected from token
-    }, { signal }),
+    }, { signal: options?.signal }),
   getVideo: (videoId: string) => api.get(`/api/youtube/video/youtube/${videoId}`),
   list: () => api.get('/api/youtube/videos'),
+  getSummary: (videoId: string, summaryType?: string, useSections?: boolean) =>
+    api.get('/api/youtube/summary', {
+      params: {
+        youtube_video_id: videoId,
+        summary_type: summaryType || 'medium',
+        use_sections: useSections ?? false,
+      },
+    }),
   getQAHistory: (userId: number, videoId?: string, limit?: number, offset?: number) => 
     api.get('/api/youtube/qa/history', { 
       params: { 

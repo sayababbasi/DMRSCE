@@ -43,8 +43,7 @@ export const PDFList: React.FC = () => {
 
   const handleChat = (pdfId: number) => {
     setChatContext({ pdfId });
-    router.push('/dashboard');
-    toast.success('Chat context set to this PDF');
+    router.push(`/dashboard/chat?pdf=${pdfId}`);
   };
 
   const handleSummarize = async (pdfId: number) => {

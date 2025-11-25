@@ -35,27 +35,56 @@ export const ChatInterface = () => {
     scrollToBottom();
   }, [messages]);
 
-  // Load chat history when context changes
+  // Track previous context to detect changes
+  const prevContextRef = useRef<{ videoId?: string; pdfId?: number } | null>(null);
+
+  // Load chat history when context changes - video shows video context, PDF shows PDF context
   useEffect(() => {
-    if (currentChatContext?.videoId && user?.id) {
-      loadChatHistory();
-    } else {
-      // Clear messages if no context
+    // Clear messages immediately when context changes
+    const currentVideoId = currentChatContext?.videoId;
+    const currentPdfId = currentChatContext?.pdfId;
+    const prevVideoId = prevContextRef.current?.videoId;
+    const prevPdfId = prevContextRef.current?.pdfId;
+
+    // If context changed (different video/PDF), clear messages first
+    if (currentVideoId !== prevVideoId || currentPdfId !== prevPdfId) {
       setMessages([]);
       setHistoryOffset(0);
       setHasMoreMessages(false);
+      prevContextRef.current = { videoId: currentVideoId, pdfId: currentPdfId };
     }
-  }, [currentChatContext?.videoId, user?.id]);
+
+    if (user?.id) {
+      if (currentChatContext?.videoId) {
+        // Load YouTube video chat history for THIS specific video
+        loadChatHistory();
+      } else if (currentChatContext?.pdfId) {
+        // For PDF, clear messages as PDF history API doesn't exist yet
+        setMessages([]);
+        setHistoryOffset(0);
+        setHasMoreMessages(false);
+      } else {
+        // Clear messages if no context
+        setMessages([]);
+        setHistoryOffset(0);
+        setHasMoreMessages(false);
+      }
+    }
+  }, [currentChatContext?.videoId, currentChatContext?.pdfId, user?.id]);
 
   const loadChatHistory = async (offset: number = 0, append: boolean = false) => {
     if (!currentChatContext?.videoId || !user?.id) return;
 
     setLoadingHistory(true);
     try {
-      const response = await youtubeAPI.getQAHistory(user.id, currentChatContext.videoId, 10, offset);
+      // Load last 10 messages by default (limit=10, offset=0 for latest)
+      const limit = 10;
+      const response = await youtubeAPI.getQAHistory(user.id, currentChatContext.videoId, limit, offset);
       const history = response.data.history || [];
+      const totalCount = response.data.total_count || 0;
       
-      if (history.length > 0) {
+      // Only load messages if history exists
+      if (history.length > 0 && totalCount > 0) {
         // Convert history to ChatMessage format
         const chatMessages: ChatMessage[] = history.flatMap((item: any) => [
           {
@@ -73,27 +102,37 @@ export const ChatInterface = () => {
           },
         ]);
 
+        // Reverse messages so newest appears at bottom (API returns DESC order)
+        const reversedMessages = [...chatMessages].reverse();
+
         if (append) {
-          // Prepend older messages
-          setMessages(prev => [...chatMessages, ...prev]);
+          // Prepend older messages for pagination
+          setMessages(prev => [...reversedMessages, ...prev]);
         } else {
-          // Replace with latest messages
-          setMessages(chatMessages);
+          // Replace with latest 10 messages (newest at bottom)
+          setMessages(reversedMessages);
         }
 
-        setHasMoreMessages(response.data.has_more || false);
-        setHistoryOffset(offset + history.length);
+        // Check if there are more messages (pagination)
+        const currentLoaded = offset + history.length;
+        setHasMoreMessages(currentLoaded < totalCount);
+        setHistoryOffset(currentLoaded);
       } else {
+        // No history exists - clear messages
         if (!append) {
           setMessages([]);
         }
         setHasMoreMessages(false);
+        setHistoryOffset(0);
       }
     } catch (error: any) {
       console.error('Failed to load chat history:', error);
-      if (!append) {
+      // If 404 or no history, clear messages
+      if (error.response?.status === 404 || !append) {
         setMessages([]);
       }
+      setHasMoreMessages(false);
+      setHistoryOffset(0);
     } finally {
       setLoadingHistory(false);
     }
@@ -163,9 +202,9 @@ export const ChatInterface = () => {
   };
 
   return (
-      <div className="flex flex-col h-[calc(100vh-180px)] lg:h-[calc(100vh-220px)] bg-white rounded-2xl shadow-xl border border-gray-200 overflow-hidden">
-      {/* Messages Area */}
-      <div className="flex-1 overflow-y-auto p-6 space-y-4 relative">
+      <div className="flex flex-col h-full bg-white rounded-2xl shadow-xl border border-gray-200 overflow-hidden">
+      {/* Messages Area - Scrollable inside chat box only */}
+      <div className="flex-1 overflow-y-auto p-6 space-y-4 relative min-h-0">
         {/* Load More Button */}
         {hasMoreMessages && (
           <div className="sticky top-0 z-10 flex justify-center mb-4">

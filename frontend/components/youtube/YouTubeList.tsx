@@ -38,9 +38,13 @@ export const YouTubeList: React.FC = () => {
     videoId: string | null;
     videoTitle?: string;
     videoDuration?: number;
+    isChecking?: boolean;
+    pendingType?: 'short' | 'medium' | 'detailed' | null;
   }>({
     isOpen: false,
     videoId: null,
+    isChecking: false,
+    pendingType: null,
   });
   const [summaryModal, setSummaryModal] = useState<{
     isOpen: boolean;
@@ -51,9 +55,11 @@ export const YouTubeList: React.FC = () => {
   }>({
     isOpen: false,
     videoId: null,
+    summaryType: undefined,
   });
   const [summarizing, setSummarizing] = useState<string | null>(null); // Track which video is being summarized
   const abortControllerRef = useRef<AbortController | null>(null);
+  const summaryCacheRef = useRef<Map<string, boolean>>(new Map());
   const { setChatContext, user } = useApp();
   const router = useRouter();
 
@@ -94,8 +100,7 @@ export const YouTubeList: React.FC = () => {
 
   const handleChat = (videoId: string) => {
     setChatContext({ videoId });
-    router.push('/dashboard');
-    toast.success('Chat context set to this video');
+    router.push(`/dashboard/chat?video=${videoId}`);
   };
 
   const calculateEstimatedTime = (durationSeconds?: number, summaryType: 'short' | 'medium' | 'detailed' = 'medium'): number => {
@@ -121,6 +126,49 @@ export const YouTubeList: React.FC = () => {
     return Math.max(minTime, Math.min(maxTime, estimated));
   };
 
+  const summaryCacheKey = (videoId: string, summaryType: 'short' | 'medium' | 'detailed') =>
+    `${videoId}:${summaryType}`;
+
+  const checkSummaryExists = async (videoId: string, summaryType: 'short' | 'medium' | 'detailed') => {
+    const key = summaryCacheKey(videoId, summaryType);
+    if (summaryCacheRef.current.get(key)) {
+      return true;
+    }
+
+    try {
+      await youtubeAPI.getSummary(videoId, summaryType);
+      summaryCacheRef.current.set(key, true);
+      return true;
+    } catch (error: any) {
+      if (error?.response?.status === 404) {
+        summaryCacheRef.current.delete(key);
+        return false;
+      }
+      throw error;
+    }
+  };
+
+  const startSummaryGeneration = (
+    videoId: string,
+    type: 'short' | 'medium' | 'detailed',
+  ) => {
+    const video = videos.find(v => v.video_id === videoId);
+    const videoDuration = video?.duration_seconds || video?.duration;
+    const estimatedTime = calculateEstimatedTime(videoDuration, type);
+
+    setSummaryModal({
+      isOpen: true,
+      videoId,
+      videoTitle: video?.title,
+      videoDuration,
+      summaryType: type,
+    });
+    setSummarizing(videoId);
+
+    abortControllerRef.current = new AbortController();
+    generateSummary(videoId, type);
+  };
+
   const handleSummarizeClick = (videoId: string) => {
     // Prevent multiple simultaneous requests
     if (summarizing === videoId || summaryTypeModal.isOpen || summaryModal.isOpen) {
@@ -135,33 +183,51 @@ export const YouTubeList: React.FC = () => {
       videoId,
       videoTitle: video?.title,
       videoDuration: video?.duration_seconds || video?.duration,
+      isChecking: false,
+      pendingType: null,
     });
   };
 
-  const handleSummaryTypeSelect = (type: 'short' | 'medium' | 'detailed') => {
+  const handleSummaryTypeSelect = async (type: 'short' | 'medium' | 'detailed') => {
     const videoId = summaryTypeModal.videoId;
     if (!videoId) return;
 
-    const video = videos.find(v => v.video_id === videoId);
-    const videoDuration = video?.duration_seconds || video?.duration;
-    const estimatedTime = calculateEstimatedTime(videoDuration, type);
+    setSummaryTypeModal(prev => ({
+      ...prev,
+      isChecking: true,
+      pendingType: type,
+    }));
 
-    // Close type modal and open summary modal
-    setSummaryTypeModal({ isOpen: false, videoId: null });
-    setSummaryModal({
-      isOpen: true,
-      videoId,
-      videoTitle: video?.title,
-      videoDuration,
-      summaryType: type,
-    });
-    setSummarizing(videoId);
+    try {
+      const exists = await checkSummaryExists(videoId, type);
+      if (exists) {
+        toast.success('Showing saved summary');
+        setSummaryTypeModal({
+          isOpen: false,
+          videoId: null,
+          isChecking: false,
+          pendingType: null,
+        });
+        router.push(`/dashboard/summary?video=${videoId}&type=${type}`);
+        return;
+      }
 
-    // Create abort controller for cancellation
-    abortControllerRef.current = new AbortController();
-
-    // Start summary generation
-    generateSummary(videoId, type);
+      setSummaryTypeModal({
+        isOpen: false,
+        videoId: null,
+        isChecking: false,
+        pendingType: null,
+      });
+      startSummaryGeneration(videoId, type);
+    } catch (error: any) {
+      console.error('Failed to check summary status', error);
+      toast.error(error?.response?.data?.detail || 'Failed to check summary status');
+      setSummaryTypeModal(prev => ({
+        ...prev,
+        isChecking: false,
+        pendingType: null,
+      }));
+    }
   };
 
   const generateSummary = async (videoId: string, summaryType: 'short' | 'medium' | 'detailed') => {
@@ -170,17 +236,20 @@ export const YouTubeList: React.FC = () => {
       const response = await youtubeAPI.summarize(
         videoId, 
         summaryType, 
-        true,
-        abortControllerRef.current?.signal
+        {
+          saveHistory: true,
+          signal: abortControllerRef.current?.signal,
+        }
       );
       
       // Close modal and show success
-      setSummaryModal({ isOpen: false, videoId: null });
+      setSummaryModal({ isOpen: false, videoId: null, summaryType: undefined });
       setSummarizing(null);
       toast.success('Summary generated and saved!');
+      summaryCacheRef.current.set(summaryCacheKey(videoId, summaryType), true);
       
       // Navigate to summary page
-      router.push(`/dashboard/summary?video=${videoId}`);
+      router.push(`/dashboard/summary?video=${videoId}&type=${summaryType}`);
     } catch (error: any) {
       // Only show error if not cancelled
       const isAborted = error.name === 'AbortError' || 
@@ -188,12 +257,13 @@ export const YouTubeList: React.FC = () => {
                        (abortControllerRef.current?.signal.aborted);
       
       if (!isAborted) {
-        setSummaryModal({ isOpen: false, videoId: null });
+        setSummaryModal({ isOpen: false, videoId: null, summaryType: undefined });
         setSummarizing(null);
-        toast.error(error.response?.data?.detail || 'Failed to generate summary');
+        const message = error.response?.data?.detail || error.message || 'Failed to generate summary';
+        toast.error(message);
       } else {
         // Silently handle cancellation
-        setSummaryModal({ isOpen: false, videoId: null });
+        setSummaryModal({ isOpen: false, videoId: null, summaryType: undefined });
         setSummarizing(null);
       }
     }
@@ -205,7 +275,7 @@ export const YouTubeList: React.FC = () => {
       abortControllerRef.current.abort();
     }
     
-    setSummaryModal({ isOpen: false, videoId: null });
+    setSummaryModal({ isOpen: false, videoId: null, summaryType: undefined });
     setSummarizing(null);
     toast.info('Summary generation cancelled');
   };
@@ -357,10 +427,12 @@ export const YouTubeList: React.FC = () => {
       {/* Summary Modal */}
       <SummaryTypeModal
         isOpen={summaryTypeModal.isOpen}
-        onClose={() => setSummaryTypeModal({ isOpen: false, videoId: null })}
+        onClose={() => setSummaryTypeModal({ isOpen: false, videoId: null, isChecking: false, pendingType: null })}
         onSelect={handleSummaryTypeSelect}
         videoTitle={summaryTypeModal.videoTitle}
         videoDuration={summaryTypeModal.videoDuration}
+        isProcessingSelection={summaryTypeModal.isChecking}
+        pendingType={summaryTypeModal.pendingType}
       />
       <SummaryModal
         isOpen={summaryModal.isOpen}
@@ -369,6 +441,7 @@ export const YouTubeList: React.FC = () => {
         videoTitle={summaryModal.videoTitle}
         videoDuration={summaryModal.videoDuration}
         estimatedTime={summaryModal.videoId ? calculateEstimatedTime(summaryModal.videoDuration, summaryModal.summaryType || 'medium') : 120}
+        summaryType={summaryModal.summaryType}
       />
     </Card>
   );

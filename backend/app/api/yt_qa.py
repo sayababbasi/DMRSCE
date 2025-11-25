@@ -23,12 +23,29 @@ from app.ml.youtube.retrieval_service import RetrievalService
 from app.ml.rag.retrieval_engine import get_rag_engine
 from app.ml.llm.qa_chain import get_qa_chain
 from app.ml.llm.summarization_engine import get_summarization_engine
-from app.api.auth import get_current_user_dependency, decode_token
+from app.api.auth import decode_token
 from fastapi import Header
 
 settings = get_settings()
 router = APIRouter(prefix="/api/youtube", tags=["youtube"])
 logger = get_logger()
+
+def _get_user_from_header(authorization: Optional[str], db: Session) -> Optional[User]:
+    """Extract authenticated user from Authorization header."""
+    if not authorization:
+        return None
+    try:
+        token = authorization.replace("Bearer ", "").strip()
+        if not token:
+            return None
+        payload = decode_token(token)
+        username = payload.get("sub")
+        if not username:
+            return None
+        return db.query(User).filter(User.username == username).first()
+    except Exception as exc:
+        logger.debug(f"Could not extract user from token: {exc}")
+        return None
 
 DATA_DIR = Path(__file__).parents[3] / "data"
 YOUTUBE_DIR = DATA_DIR / "youtube"
@@ -65,13 +82,20 @@ class YouTubeSummarizeRequest(BaseModel):
 @router.post("/process")
 async def process_youtube_video(
     payload: YouTubeRequest,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    authorization: str = Header(None)
 ):
     try:
+        current_user = _get_user_from_header(authorization, db)
+        if not current_user:
+            raise HTTPException(status_code=401, detail="Authentication required")
+        
+        user_id = current_user.id
         youtube_id = _extract_youtube_id(str(payload.url))
         if youtube_id:
             existing_video = db.query(YouTubeVideo).filter(
-                YouTubeVideo.video_id == youtube_id
+                YouTubeVideo.video_id == youtube_id,
+                YouTubeVideo.user_id == user_id
             ).first()
             
             if existing_video and existing_video.is_transcribed and existing_video.total_chunks > 0 and not (getattr(payload, "force", False)):
@@ -132,7 +156,8 @@ async def process_youtube_video(
         result = process_video(
             url=str(payload.url),
             output_dir=output_dir,
-            db=db
+            db=db,
+            user_id=user_id
         )
 
         video_record = result.get("video_record")
@@ -501,26 +526,18 @@ async def answer_youtube_question(
         query_text = payload.query.strip()
         logger.info(f"Processing QA query: '{query_text[:50]}...'")
         
-        # Get current user from token
-        current_user = None
-        if authorization:
-            try:
-                # Extract token from "Bearer <token>"
-                token = authorization.replace("Bearer ", "").strip()
-                if token:
-                    payload_data = decode_token(token)
-                    username = payload_data.get("sub")
-                    if username:
-                        current_user = db.query(User).filter(User.username == username).first()
-            except Exception as e:
-                logger.debug(f"Could not extract user from token: {str(e)}")
-                pass
+        current_user = _get_user_from_header(authorization, db)
         
-        # Auto-detect user_id from token if not provided
         user_id = payload.user_id
-        if not user_id and current_user:
+        if not user_id:
+            if not current_user:
+                raise HTTPException(status_code=401, detail="Authentication required")
             user_id = current_user.id
             logger.info(f"Auto-detected user_id: {user_id} from token")
+        elif not current_user:
+            raise HTTPException(status_code=401, detail="Authentication required")
+        elif not current_user.is_admin and user_id != current_user.id:
+            raise HTTPException(status_code=403, detail="Not authorized to query on behalf of this user")
         
         youtube_video_id = payload.youtube_video_id if payload.youtube_video_id and payload.youtube_video_id != "string" else None
         video_id = payload.video_id if payload.video_id and payload.video_id > 0 else None
@@ -537,29 +554,23 @@ async def answer_youtube_question(
         
         # Get video info
         video_info = None
+        video = None
+        video_query = db.query(YouTubeVideo).filter(YouTubeVideo.user_id == user_id)
         if video_id:
-            video = db.query(YouTubeVideo).filter(YouTubeVideo.id == video_id).first()
-            if video:
-                video_info = {
-                    "video_id": video.id,
-                    "youtube_video_id": video.video_id,
-                    "title": video.title,
-                    "channel_name": video.channel_name,
-                    "duration_seconds": video.duration_seconds,
-                    "video_url": video.video_url
-                }
+            video = video_query.filter(YouTubeVideo.id == video_id).first()
         elif youtube_video_id:
-            video = db.query(YouTubeVideo).filter(YouTubeVideo.video_id == youtube_video_id).first()
-            if video:
-                video_info = {
-                    "video_id": video.id,
-                    "youtube_video_id": video.video_id,
-                    "title": video.title,
-                    "channel_name": video.channel_name,
-                    "duration_seconds": video.duration_seconds,
-                    "video_url": video.video_url
-                }
-                video_id = video.id
+            video = video_query.filter(YouTubeVideo.video_id == youtube_video_id).first()
+
+        if video:
+            video_info = {
+                "video_id": video.id,
+                "youtube_video_id": video.video_id,
+                "title": video.title,
+                "channel_name": video.channel_name,
+                "duration_seconds": video.duration_seconds,
+                "video_url": video.video_url
+            }
+            video_id = video.id
         
         if not video_info:
             raise HTTPException(
@@ -733,26 +744,18 @@ async def summarize_youtube_video(
     Generate summary of YouTube video transcript using LLM
     """
     try:
-        # Get current user from token
-        current_user = None
-        if authorization:
-            try:
-                # Extract token from "Bearer <token>"
-                token = authorization.replace("Bearer ", "").strip()
-                if token:
-                    payload_data = decode_token(token)
-                    username = payload_data.get("sub")
-                    if username:
-                        current_user = db.query(User).filter(User.username == username).first()
-            except Exception as e:
-                logger.debug(f"Could not extract user from token: {str(e)}")
-                pass
+        current_user = _get_user_from_header(authorization, db)
         
-        # Auto-detect user_id from token if not provided
         user_id = payload.user_id
-        if not user_id and current_user:
+        if not user_id:
+            if not current_user:
+                raise HTTPException(status_code=401, detail="Authentication required")
             user_id = current_user.id
             logger.info(f"Auto-detected user_id: {user_id} from token")
+        elif not current_user:
+            raise HTTPException(status_code=401, detail="Authentication required")
+        elif not current_user.is_admin and user_id != current_user.id:
+            raise HTTPException(status_code=403, detail="Not authorized to summarize for this user")
         
         youtube_video_id = payload.youtube_video_id if payload.youtube_video_id and payload.youtube_video_id != "string" else None
         video_id = payload.video_id if payload.video_id and payload.video_id > 0 else None
@@ -769,10 +772,11 @@ async def summarize_youtube_video(
         
         # Get video
         video = None
+        video_query = db.query(YouTubeVideo).filter(YouTubeVideo.user_id == user_id)
         if video_id:
-            video = db.query(YouTubeVideo).filter(YouTubeVideo.id == video_id).first()
+            video = video_query.filter(YouTubeVideo.id == video_id).first()
         elif youtube_video_id:
-            video = db.query(YouTubeVideo).filter(YouTubeVideo.video_id == youtube_video_id).first()
+            video = video_query.filter(YouTubeVideo.video_id == youtube_video_id).first()
         
         if not video:
             raise HTTPException(
@@ -1029,11 +1033,18 @@ async def get_youtube_video_info_by_youtube_id(
 async def list_youtube_videos(
     db: Session = Depends(get_db),
     limit: int = 100,
-    offset: int = 0
+    offset: int = 0,
+    authorization: str = Header(None)
 ):
     """List all processed YouTube videos"""
     try:
-        videos = db.query(YouTubeVideo).order_by(YouTubeVideo.created_at.desc()).offset(offset).limit(limit).all()
+        current_user = _get_user_from_header(authorization, db)
+        if not current_user:
+            raise HTTPException(status_code=401, detail="Authentication required")
+        
+        videos = db.query(YouTubeVideo).filter(
+            YouTubeVideo.user_id == current_user.id
+        ).order_by(YouTubeVideo.created_at.desc()).offset(offset).limit(limit).all()
         
         video_list = []
         for video in videos:
@@ -1081,14 +1092,43 @@ async def get_qa_history(
 ):
     """Get QA history for a user with pagination"""
     try:
+        # Always filter by user_id first
         query = db.query(YouTubeQAHistory).filter(YouTubeQAHistory.user_id == user_id)
         
         if video_id:
+            # Verify video belongs to user
+            video = db.query(YouTubeVideo).filter(
+                YouTubeVideo.id == video_id,
+                YouTubeVideo.user_id == user_id
+            ).first()
+            if not video:
+                return {
+                    "status": "success",
+                    "count": 0,
+                    "total_count": 0,
+                    "limit": limit,
+                    "offset": offset,
+                    "has_more": False,
+                    "history": []
+                }
             query = query.filter(YouTubeQAHistory.video_id == video_id)
         elif youtube_video_id:
-            video = db.query(YouTubeVideo).filter(YouTubeVideo.video_id == youtube_video_id).first()
-            if video:
-                query = query.filter(YouTubeQAHistory.video_id == video.id)
+            # Verify video belongs to user
+            video = db.query(YouTubeVideo).filter(
+                YouTubeVideo.video_id == youtube_video_id,
+                YouTubeVideo.user_id == user_id
+            ).first()
+            if not video:
+                return {
+                    "status": "success",
+                    "count": 0,
+                    "total_count": 0,
+                    "limit": limit,
+                    "offset": offset,
+                    "has_more": False,
+                    "history": []
+                }
+            query = query.filter(YouTubeQAHistory.video_id == video.id)
         
         # Get total count
         total_count = query.count()
@@ -1125,14 +1165,23 @@ async def get_qa_history(
 
 @router.get("/summarize/history")
 async def get_summary_history(
-    user_id: int,
+    user_id: Optional[int] = None,
     video_id: Optional[int] = None,
     youtube_video_id: Optional[str] = None,
     limit: int = 50,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    authorization: str = Header(None)
 ):
     """Get summary history for a user"""
     try:
+        current_user = _get_user_from_header(authorization, db)
+        if not current_user and not user_id:
+            raise HTTPException(status_code=401, detail="Authentication required")
+        if not user_id and current_user:
+            user_id = current_user.id
+        elif current_user and not current_user.is_admin and user_id != current_user.id:
+            raise HTTPException(status_code=403, detail="Not authorized to view this history")
+        
         query = db.query(YouTubeSummaryHistory).filter(YouTubeSummaryHistory.user_id == user_id)
         
         if video_id:
@@ -1166,6 +1215,71 @@ async def get_summary_history(
     except Exception as e:
         logger.error(f"Failed to get summary history: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.get("/summary")
+async def get_saved_summary(
+    youtube_video_id: Optional[str] = None,
+    video_id: Optional[int] = None,
+    summary_type: str = "medium",
+    use_sections: bool = False,
+    db: Session = Depends(get_db),
+    authorization: str = Header(None)
+):
+    """Fetch the latest saved summary for a user/video/type without regenerating."""
+    try:
+        current_user = _get_user_from_header(authorization, db)
+        if not current_user:
+            raise HTTPException(status_code=401, detail="Authentication required")
+        
+        video_query = db.query(YouTubeVideo).filter(YouTubeVideo.user_id == current_user.id)
+        video = None
+        
+        if video_id:
+            video = video_query.filter(YouTubeVideo.id == video_id).first()
+        elif youtube_video_id:
+            extracted = _extract_youtube_id(youtube_video_id)
+            if extracted:
+                youtube_video_id = extracted
+            video = video_query.filter(YouTubeVideo.video_id == youtube_video_id).first()
+        
+        if not video:
+            raise HTTPException(status_code=404, detail="Video not found for this user")
+        
+        summary = db.query(YouTubeSummaryHistory).filter(
+            YouTubeSummaryHistory.user_id == current_user.id,
+            YouTubeSummaryHistory.video_id == video.id,
+            YouTubeSummaryHistory.summary_type == summary_type,
+            YouTubeSummaryHistory.use_sections == use_sections
+        ).order_by(YouTubeSummaryHistory.created_at.desc()).first()
+        
+        if not summary:
+            raise HTTPException(
+                status_code=404,
+                detail="No saved summary found for this video and summary type"
+            )
+        
+        return {
+            "status": "success",
+            "video_id": video.id,
+            "youtube_video_id": video.video_id,
+            "video_title": video.title,
+            "summary_history_id": summary.id,
+            "summary": summary.summary,
+            "summary_type": summary.summary_type,
+            "key_points": summary.key_points or [],
+            "key_points_count": summary.key_points_count or 0,
+            "sections": summary.sections if summary.use_sections else None,
+            "model": summary.model_name or "llama-3.1-8b-instruct",
+            "tokens_used": summary.tokens_used or 0,
+            "use_sections": summary.use_sections,
+            "from_cache": True
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Failed to fetch saved summary")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
 @router.get("/health")

@@ -4,10 +4,8 @@ import React from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { 
-  MessageSquare, 
   FileText, 
   Youtube, 
-  FileCheck, 
   LogOut, 
   Menu,
   X,
@@ -20,10 +18,8 @@ import { authService } from '@/services/auth';
 import toast from 'react-hot-toast';
 
 const menuItems = [
-  { id: 'chat', label: 'Chat', icon: MessageSquare, path: '/dashboard' },
   { id: 'pdf', label: 'PDF Q&A', icon: FileText, path: '/dashboard/pdf' },
   { id: 'youtube', label: 'YouTube', icon: Youtube, path: '/dashboard/youtube' },
-  { id: 'summary', label: 'Summaries', icon: FileCheck, path: '/dashboard/summary' },
 ];
 
 export const Sidebar = () => {
@@ -39,7 +35,7 @@ export const Sidebar = () => {
     router.push('/auth/login');
   };
 
-  const activeItem = menuItems.find(item => pathname === item.path)?.id || 'chat';
+  const activeItem = menuItems.find(item => pathname === item.path)?.id || null;
 
   return (
     <>

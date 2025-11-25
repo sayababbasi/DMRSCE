@@ -30,10 +30,12 @@ export const SummaryView = () => {
   const [loading, setLoading] = useState(false);
   const [type, setType] = useState<'pdf' | 'youtube' | null>(null);
   const [id, setId] = useState<string | null>(null);
+  const [requestedSummaryType, setRequestedSummaryType] = useState<'short' | 'medium' | 'detailed'>('medium');
 
   useEffect(() => {
     const pdfId = searchParams.get('pdf');
     const videoId = searchParams.get('video');
+    const summaryTypeParam = (searchParams.get('type') as 'short' | 'medium' | 'detailed' | null) || 'medium';
     
     if (pdfId) {
       setType('pdf');
@@ -42,7 +44,8 @@ export const SummaryView = () => {
     } else if (videoId) {
       setType('youtube');
       setId(videoId);
-      loadVideoSummary(videoId);
+      setRequestedSummaryType(summaryTypeParam);
+      loadVideoSummary(videoId, summaryTypeParam);
     }
   }, [searchParams]);
 
@@ -67,22 +70,26 @@ export const SummaryView = () => {
     }
   };
 
-  const loadVideoSummary = async (videoId: string) => {
+  const loadVideoSummary = async (videoId: string, summaryType: 'short' | 'medium' | 'detailed') => {
     setLoading(true);
     try {
-      const response = await youtubeAPI.summarize(videoId, 'medium');
+      const response = await youtubeAPI.getSummary(videoId, summaryType);
       const data = response.data;
       setSummaryData({
         summary: data.summary || data.text || 'No summary available',
         key_points: data.key_points || [],
         sections: data.sections || [],
-        summary_type: data.summary_type || 'medium',
+        summary_type: data.summary_type || summaryType,
         video_title: data.video_title,
         model: data.model,
         tokens_used: data.tokens_used
       });
     } catch (error: any) {
-      toast.error(error.response?.data?.detail || 'Failed to load summary');
+      if (error.response?.status === 404) {
+        toast.error('No saved summary for this video and summary type. Please generate one first.');
+      } else {
+        toast.error(error.response?.data?.detail || 'Failed to load summary');
+      }
       setSummaryData(null);
     } finally {
       setLoading(false);
@@ -95,27 +102,35 @@ export const SummaryView = () => {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
+  const formatKeyPoint = (point: string): string => {
+    if (!point) return '';
+    
+    let formatted = point
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/\*\*/g, '')
+      .replace(/\*/g, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+    
+    return `<strong class="font-bold text-gray-900">${formatted}</strong>`;
+  };
+
   const formatSummaryText = (text: string): string => {
     if (!text) return '';
     
-    // Escape HTML first
     let formatted = text
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
     
-    // Bold headings (## Heading or **Heading**)
     formatted = formatted.replace(/^##\s+(.+)$/gm, '<strong class="text-xl font-bold text-gray-900 block mt-6 mb-3">$1</strong>');
     formatted = formatted.replace(/^###\s+(.+)$/gm, '<strong class="text-lg font-bold text-gray-900 block mt-4 mb-2">$1</strong>');
     formatted = formatted.replace(/\*\*(.+?)\*\*/g, '<strong class="font-bold text-gray-900">$1</strong>');
-    
-    // Convert numbered lists (1. 2. etc.) - must be at start of line
     formatted = formatted.replace(/^(\d+)\.\s+(.+)$/gm, '<li class="ml-6 mb-2 list-decimal"><span class="ml-2">$2</span></li>');
-    
-    // Convert bullet points (-, •, *) - must be at start of line
     formatted = formatted.replace(/^[-•*]\s+(.+)$/gm, '<li class="ml-6 mb-2 list-disc"><span class="ml-2">$1</span></li>');
     
-    // Split by double line breaks for paragraphs
     const lines = formatted.split('\n');
     const result: string[] = [];
     let currentParagraph: string[] = [];
@@ -127,7 +142,6 @@ export const SummaryView = () => {
       const isEmpty = !line;
       
       if (isEmpty) {
-        // End current paragraph/list
         if (currentParagraph.length > 0) {
           if (inList) {
             result.push(`<ul class="my-3 space-y-1">${currentParagraph.join('\n')}</ul>`);
@@ -138,18 +152,14 @@ export const SummaryView = () => {
           inList = false;
         }
       } else if (isListItem) {
-        // Add to list
         if (!inList && currentParagraph.length > 0) {
-          // Save previous paragraph
           result.push(`<p class="mb-4 leading-relaxed">${currentParagraph.join(' ')}</p>`);
           currentParagraph = [];
         }
         inList = true;
         currentParagraph.push(line);
       } else {
-        // Regular text
         if (inList && currentParagraph.length > 0) {
-          // End list, start paragraph
           result.push(`<ul class="my-3 space-y-1">${currentParagraph.join('\n')}</ul>`);
           currentParagraph = [];
           inList = false;
@@ -158,7 +168,6 @@ export const SummaryView = () => {
       }
     }
     
-    // Add remaining content
     if (currentParagraph.length > 0) {
       if (inList) {
         result.push(`<ul class="my-3 space-y-1">${currentParagraph.join('\n')}</ul>`);
@@ -239,7 +248,9 @@ export const SummaryView = () => {
           )}
           <p className="text-gray-600 mb-2">No summary available</p>
           <p className="text-sm text-gray-500">
-            Select a document or video to generate a summary
+            {type === 'youtube'
+              ? `Select "Summarize" on your video and choose the ${requestedSummaryType} option to create it.`
+              : 'Select a document or video to generate a summary'}
           </p>
         </div>
       </Card>
@@ -264,6 +275,9 @@ export const SummaryView = () => {
             {summaryData.video_title && (
               <p className="text-sm text-gray-600 mt-1">{summaryData.video_title}</p>
             )}
+            <p className="text-xs text-gray-500">
+              Summary type: <span className="capitalize font-semibold text-gray-700">{summaryData.summary_type || requestedSummaryType}</span>
+            </p>
           </div>
         </div>
         <Button
@@ -271,13 +285,12 @@ export const SummaryView = () => {
           onClick={handleDownload}
           disabled={!summaryData}
         >
-          <Download className="w-4 h-4 mr-2" />
-          Download
+          <Download className="w-4 h-4" />
+          <span>Download</span>
         </Button>
       </div>
 
       <div className="space-y-6">
-        {/* Summary Section */}
         <div className="bg-gray-50 rounded-lg p-6 border border-gray-200">
           <h3 className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
             <FileText className="w-5 h-5 text-primary-600" />
@@ -289,7 +302,6 @@ export const SummaryView = () => {
           />
         </div>
 
-        {/* Key Points Section */}
         {summaryData.key_points && summaryData.key_points.length > 0 && (
           <div className="bg-gradient-to-br from-blue-50 to-indigo-50 rounded-xl p-6 border-2 border-blue-200 shadow-sm">
             <h3 className="text-xl font-bold text-gray-900 mb-5 flex items-center gap-2">
@@ -314,9 +326,10 @@ export const SummaryView = () => {
                     <div className="flex-shrink-0 w-8 h-8 bg-gradient-to-br from-blue-500 to-indigo-600 text-white rounded-lg flex items-center justify-center text-sm font-bold shadow-sm">
                       {idx + 1}
                     </div>
-                    <p className="text-gray-800 leading-relaxed flex-1 font-medium">
-                      {point}
-                    </p>
+                    <div 
+                      className="text-gray-800 leading-relaxed flex-1"
+                      dangerouslySetInnerHTML={{ __html: formatKeyPoint(point) }}
+                    />
                   </div>
                 </motion.div>
               ))}
@@ -324,7 +337,6 @@ export const SummaryView = () => {
           </div>
         )}
 
-        {/* Sections Section */}
         {summaryData.sections && summaryData.sections.length > 0 && (
           <div className="bg-green-50 rounded-lg p-6 border border-green-200">
             <h3 className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
@@ -360,7 +372,6 @@ export const SummaryView = () => {
           </div>
         )}
 
-        {/* Metadata */}
         {(summaryData.model || summaryData.tokens_used) && (
           <div className="flex items-center gap-4 text-sm text-gray-500 pt-4 border-t border-gray-200">
             {summaryData.model && (

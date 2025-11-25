@@ -35,7 +35,7 @@ class Settings:
     )
     jwt_algorithm: str = os.getenv("JWT_ALGORITHM", "HS256")
     jwt_access_token_expire_minutes: int = int(
-        os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "30")
+        os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "1440")
     )
     
     ffmpeg_path: Optional[str] = os.getenv("FFMPEG_PATH", None)

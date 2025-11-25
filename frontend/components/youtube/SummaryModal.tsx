@@ -12,6 +12,7 @@ interface SummaryModalProps {
   videoTitle?: string;
   videoDuration?: number; // in seconds
   estimatedTime: number; // in seconds
+  summaryType?: 'short' | 'medium' | 'detailed';
 }
 
 export const SummaryModal: React.FC<SummaryModalProps> = ({
@@ -21,31 +22,25 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
   videoTitle,
   videoDuration,
   estimatedTime,
+  summaryType,
 }) => {
-  const [timeRemaining, setTimeRemaining] = useState(estimatedTime);
+  const [elapsedTime, setElapsedTime] = useState(0);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     if (isOpen) {
-      setTimeRemaining(estimatedTime);
+      setElapsedTime(0);
       
-      // Start countdown timer
+      // Start elapsed timer
       intervalRef.current = setInterval(() => {
-        setTimeRemaining((prev) => {
-          // Don't go below 0, but keep timer running even if it reaches 0
-          // (summary might take longer than estimated)
-          if (prev <= 0) {
-            return 0;
-          }
-          return prev - 1;
-        });
+        setElapsedTime((prev) => prev + 1);
       }, 1000);
     } else {
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
         intervalRef.current = null;
       }
-      setTimeRemaining(estimatedTime); // Reset timer when closed
+      setElapsedTime(0);
     }
 
     return () => {
@@ -62,7 +57,8 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const progress = estimatedTime > 0 ? Math.min(100, ((estimatedTime - timeRemaining) / estimatedTime) * 100) : 0;
+  const progress = estimatedTime > 0 ? Math.min(100, (elapsedTime / estimatedTime) * 100) : 0;
+  const formattedSummaryType = summaryType ? `${summaryType.charAt(0).toUpperCase()}${summaryType.slice(1)}` : 'Selected';
 
   return (
     <AnimatePresence>
@@ -112,7 +108,7 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
 
                 {/* Title */}
                 <h2 className="text-2xl font-bold text-gray-900 mb-2">
-                  Generating Summary
+                  Generating {formattedSummaryType} Summary
                 </h2>
 
                 {videoTitle && (
@@ -152,9 +148,14 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
                   <div className="absolute inset-0 flex items-center justify-center">
                     <div className="text-center">
                       <div className="text-3xl font-bold text-gray-900">
-                        {formatTime(timeRemaining)}
+                        {formatTime(elapsedTime)}
                       </div>
-                      <div className="text-xs text-gray-500 mt-1">remaining</div>
+                      <div className="text-xs text-gray-500 mt-1">elapsed</div>
+                      {estimatedTime > 0 && (
+                        <div className="text-[11px] text-gray-400 mt-1">
+                          Est. {formatTime(estimatedTime)}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>

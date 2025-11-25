@@ -1,7 +1,7 @@
 'use client';
 
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, FileText, Clock, Sparkles } from 'lucide-react';
+import { X, FileText, Clock, Sparkles, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 
 interface SummaryTypeModalProps {
@@ -10,6 +10,8 @@ interface SummaryTypeModalProps {
   onSelect: (type: 'short' | 'medium' | 'detailed') => void;
   videoTitle?: string;
   videoDuration?: number; // in seconds
+  isProcessingSelection?: boolean;
+  pendingType?: 'short' | 'medium' | 'detailed' | null;
 }
 
 export const SummaryTypeModal: React.FC<SummaryTypeModalProps> = ({
@@ -18,6 +20,8 @@ export const SummaryTypeModal: React.FC<SummaryTypeModalProps> = ({
   onSelect,
   videoTitle,
   videoDuration,
+  isProcessingSelection = false,
+  pendingType = null,
 }) => {
   const formatDuration = (seconds?: number): string => {
     if (!seconds) return 'Unknown';
@@ -139,17 +143,27 @@ export const SummaryTypeModal: React.FC<SummaryTypeModalProps> = ({
               <div className="space-y-3">
                 {summaryTypes.map((summaryType) => {
                   const Icon = summaryType.icon;
+                  const isPending = pendingType === summaryType.type && isProcessingSelection;
                   return (
                     <motion.button
                       key={summaryType.type}
                       onClick={() => onSelect(summaryType.type)}
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.98 }}
-                      className="w-full p-4 border-2 border-gray-200 rounded-xl hover:border-primary-500 hover:bg-primary-50 transition-all text-left"
+                      disabled={isProcessingSelection}
+                      className={`w-full p-4 border-2 rounded-xl transition-all text-left ${
+                        isProcessingSelection
+                          ? 'border-gray-200 bg-gray-50 cursor-not-allowed'
+                          : 'border-gray-200 hover:border-primary-500 hover:bg-primary-50'
+                      }`}
                     >
                       <div className="flex items-start gap-4">
                         <div className={`p-3 rounded-lg ${summaryType.color}`}>
-                          <Icon className="w-6 h-6" />
+                          {isPending ? (
+                            <Loader2 className="w-6 h-6 animate-spin" />
+                          ) : (
+                            <Icon className="w-6 h-6" />
+                          )}
                         </div>
                         <div className="flex-1">
                           <div className="flex items-center justify-between mb-1">
