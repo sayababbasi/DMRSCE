@@ -269,16 +269,6 @@ export const YouTubeList: React.FC = () => {
     }
   };
 
-  const handleCancelSummary = () => {
-    // Abort the request if possible
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
-    
-    setSummaryModal({ isOpen: false, videoId: null, summaryType: undefined });
-    setSummarizing(null);
-    toast.info('Summary generation cancelled');
-  };
 
   const formatDuration = (seconds?: number) => {
     const duration = seconds || 0;
@@ -436,8 +426,7 @@ export const YouTubeList: React.FC = () => {
       />
       <SummaryModal
         isOpen={summaryModal.isOpen}
-        onClose={() => {}} // Disabled - can only cancel
-        onCancel={handleCancelSummary}
+        onClose={() => {}}
         videoTitle={summaryModal.videoTitle}
         videoDuration={summaryModal.videoDuration}
         estimatedTime={summaryModal.videoId ? calculateEstimatedTime(summaryModal.videoDuration, summaryModal.summaryType || 'medium') : 120}

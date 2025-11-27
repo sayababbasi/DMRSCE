@@ -31,6 +31,7 @@ class YouTubeVideo(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     
+    # video_id is indexed but NOT unique - uniqueness is enforced by composite constraint (user_id, video_id)
     video_id = Column(String(50), nullable=False, index=True)
     video_url = Column(String(500), nullable=False)
     title = Column(String(500))

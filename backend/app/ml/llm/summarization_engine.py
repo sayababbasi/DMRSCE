@@ -1,5 +1,5 @@
 
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Callable
 from app.ml.llm.llama_runner import (
     get_llama_model,
     format_llama_prompt,
@@ -36,7 +36,7 @@ class SummarizationEngine:
     def summarize_transcript(
         self,
         transcript_text: str,
-        summary_type: str = "medium",  # short, medium, detailed
+        summary_type: str = "medium",
         video_info: Optional[Dict[str, Any]] = None,
         max_length: Optional[int] = None
     ) -> Dict[str, Any]:
@@ -45,14 +45,25 @@ class SummarizationEngine:
             raise ValueError("Transcript text cannot be empty")
         
         try:
-            # Truncate transcript if too long
+            # Smart truncation based on summary type for faster processing
             if max_length and len(transcript_text) > max_length:
-                logger.warning(f"Truncating transcript from {len(transcript_text)} to {max_length} characters")
-                transcript_text = transcript_text[:max_length]
-                # Try to truncate at sentence boundary
-                last_period = transcript_text.rfind('.')
-                if last_period > max_length * 0.9:
-                    transcript_text = transcript_text[:last_period + 1]
+                logger.info(f"Truncating transcript from {len(transcript_text)} to {max_length} characters for {summary_type} summary")
+                # Try to truncate at sentence boundary for better context
+                truncated = transcript_text[:max_length]
+                last_period = truncated.rfind('.')
+                last_exclamation = truncated.rfind('!')
+                last_question = truncated.rfind('?')
+                
+                # Find the last sentence boundary
+                last_sentence_end = max(last_period, last_exclamation, last_question)
+                
+                # If we found a sentence boundary near the limit, use it
+                if last_sentence_end > max_length * 0.85:
+                    transcript_text = transcript_text[:last_sentence_end + 1]
+                else:
+                    transcript_text = truncated
+                
+                logger.info(f"Truncated to {len(transcript_text)} characters (cut {len(transcript_text) - max_length} chars)")
             
             # Extract video info
             video_title = None
@@ -76,27 +87,46 @@ class SummarizationEngine:
                 user_message=user_message
             )
             
-            # Adjust max_tokens based on summary type
+            # Optimize max_tokens based on summary type for faster generation
+            # Lower max_tokens = faster generation (LLM stops earlier)
             summary_max_tokens = {
-                "short": self.max_tokens // 2,
-                "medium": self.max_tokens,
-                "detailed": self.max_tokens * 2
+                "short": min(200, self.max_tokens // 3),      # ~200 tokens for short (faster)
+                "medium": min(500, self.max_tokens // 2),    # ~500 tokens for medium
+                "detailed": self.max_tokens                    # Full tokens for detailed
             }
-            actual_max_tokens = summary_max_tokens.get(summary_type, self.max_tokens)
+            actual_max_tokens = summary_max_tokens.get(summary_type, self.max_tokens // 2)
             
-            # Generate summary
-            logger.info(f"Generating {summary_type} summary...")
+            # Adjust temperature slightly for faster convergence
+            summary_temperature = {
+                "short": self.temperature * 0.7,    # Lower temp = more focused, faster
+                "medium": self.temperature * 0.85,
+                "detailed": self.temperature
+            }
+            actual_temperature = summary_temperature.get(summary_type, self.temperature)
+            
+            logger.info(
+                f"Generating {summary_type} summary "
+                f"(max_tokens: {actual_max_tokens}, temp: {actual_temperature:.2f})..."
+            )
             response = generate_response(
                 prompt=full_prompt,
                 max_tokens=actual_max_tokens,
-                temperature=self.temperature,
+                temperature=actual_temperature,
                 top_p=settings.LLM_TOP_P,
                 repeat_penalty=settings.LLM_REPEAT_PENALTY
             )
             
             summary_text = response.get("text", "").strip()
             
-            # Extract key points (simple extraction from summary)
+            cleaned_lines = []
+            for line in summary_text.split('\n'):
+                trimmed = line.strip()
+                if trimmed and not trimmed.startswith('**') and trimmed.startswith('*'):
+                    if trimmed == '*' or (trimmed.startswith('* ') and '**' not in trimmed[:10]):
+                        continue
+                cleaned_lines.append(line)
+            summary_text = '\n'.join(cleaned_lines).strip()
+            
             key_points = self._extract_key_points(summary_text)
             
             result = {
@@ -131,7 +161,8 @@ class SummarizationEngine:
     def summarize_by_sections(
         self,
         sections: List[Dict[str, Any]],
-        video_info: Optional[Dict[str, Any]] = None
+        video_info: Optional[Dict[str, Any]] = None,
+        cancellation_check: Optional[Callable[[], bool]] = None
     ) -> Dict[str, Any]:
 
         if not sections:
@@ -155,11 +186,10 @@ class SummarizationEngine:
                 user_message=user_message
             )
             
-            # Generate summary
             logger.info(f"Generating section-based summary for {len(sections)} sections...")
             response = generate_response(
                 prompt=full_prompt,
-                max_tokens=self.max_tokens * 2,  # More tokens for section summaries
+                max_tokens=self.max_tokens * 2,
                 temperature=self.temperature,
                 top_p=settings.LLM_TOP_P,
                 repeat_penalty=settings.LLM_REPEAT_PENALTY
@@ -167,7 +197,15 @@ class SummarizationEngine:
             
             summary_text = response.get("text", "").strip()
             
-            # Parse section summaries from response
+            cleaned_lines = []
+            for line in summary_text.split('\n'):
+                trimmed = line.strip()
+                if trimmed and not trimmed.startswith('**') and trimmed.startswith('*'):
+                    if trimmed == '*' or (trimmed.startswith('* ') and '**' not in trimmed[:10]):
+                        continue
+                cleaned_lines.append(line)
+            summary_text = '\n'.join(cleaned_lines).strip()
+            
             section_summaries = self._parse_section_summaries(summary_text, sections)
             
             result = {
@@ -237,10 +275,7 @@ class SummarizationEngine:
         summary_text: str,
         original_sections: List[Dict[str, Any]]
     ) -> List[Dict[str, Any]]:
- 
         section_summaries = []
-        
-        # Simple parsing: look for "Section X" patterns
         lines = summary_text.split('\n')
         current_section = None
         current_text = []
@@ -258,9 +293,7 @@ class SummarizationEngine:
                     current_text = []
                 continue
             
-            # Check for section header
             if "section" in line.lower() and any(char.isdigit() for char in line):
-                # Save previous section if exists
                 if current_section is not None and current_text:
                     section_summaries.append({
                         "section_index": current_section,
@@ -269,7 +302,6 @@ class SummarizationEngine:
                         "end_time": original_sections[current_section - 1].get("end_time", 0.0) if current_section <= len(original_sections) else 0.0
                     })
                 
-                # Extract section number
                 try:
                     import re
                     match = re.search(r'(\d+)', line)
@@ -282,7 +314,6 @@ class SummarizationEngine:
                 if current_section is not None:
                     current_text.append(line)
         
-        # Add last section
         if current_section is not None and current_text:
             section_summaries.append({
                 "section_index": current_section,
@@ -291,12 +322,11 @@ class SummarizationEngine:
                 "end_time": original_sections[current_section - 1].get("end_time", 0.0) if current_section <= len(original_sections) else 0.0
             })
         
-        # If parsing failed, create one summary per original section
         if not section_summaries and original_sections:
             for i, section in enumerate(original_sections, 1):
                 section_summaries.append({
                     "section_index": i,
-                    "summary": summary_text,  # Use full summary for all sections
+                    "summary": summary_text,
                     "start_time": section.get("start_time", 0.0),
                     "end_time": section.get("end_time", 0.0)
                 })

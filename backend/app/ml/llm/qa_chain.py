@@ -144,7 +144,8 @@ class QAChain:
         context_chunks: List[Dict[str, Any]],
         video_info: Optional[Dict[str, Any]] = None,
         combine_chunks: bool = True,
-        include_sources: bool = True
+        include_sources: bool = True,
+        preferred_language: Optional[str] = None
     ) -> Dict[str, Any]:
 
         if not question or not question.strip():
@@ -207,8 +208,11 @@ class QAChain:
             )
             
             # Format for Llama-3
+            system_prompt = PromptTemplates.YOUTUBE_QA_SYSTEM_PROMPT
+            if preferred_language and isinstance(preferred_language, str) and preferred_language.strip():
+                system_prompt = system_prompt + f"\nAlways answer in {preferred_language.strip()} language/script."  # noqa: E501
             full_prompt = format_llama_prompt(
-                system_prompt=PromptTemplates.YOUTUBE_QA_SYSTEM_PROMPT,
+                system_prompt=system_prompt,
                 user_message=user_message
             )
             

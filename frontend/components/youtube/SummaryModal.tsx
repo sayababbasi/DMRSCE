@@ -2,23 +2,21 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Loader2, FileCheck } from 'lucide-react';
+import { Loader2, FileCheck } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 
 interface SummaryModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onCancel: () => void;
   videoTitle?: string;
-  videoDuration?: number; // in seconds
-  estimatedTime: number; // in seconds
+  videoDuration?: number;
+  estimatedTime: number;
   summaryType?: 'short' | 'medium' | 'detailed';
 }
 
 export const SummaryModal: React.FC<SummaryModalProps> = ({
   isOpen,
   onClose,
-  onCancel,
   videoTitle,
   videoDuration,
   estimatedTime,
@@ -91,15 +89,6 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
               className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 relative pointer-events-auto"
               onClick={(e) => e.stopPropagation()}
             >
-              {/* Close button (disabled during processing) */}
-              <button
-                onClick={onCancel}
-                className="absolute top-4 right-4 p-2 hover:bg-gray-100 rounded-lg transition-colors"
-                aria-label="Cancel"
-              >
-                <X className="w-5 h-5 text-gray-500" />
-              </button>
-
               <div className="text-center">
                 {/* Icon */}
                 <div className="mx-auto w-16 h-16 bg-primary-100 rounded-full flex items-center justify-center mb-4">
@@ -167,15 +156,6 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
                     Processing video transcript...
                   </p>
                 </div>
-
-                {/* Cancel Button */}
-                <Button
-                  onClick={onCancel}
-                  variant="outline"
-                  className="w-full"
-                >
-                  Cancel Summary Generation
-                </Button>
 
                 <p className="text-xs text-gray-500 mt-4">
                   This may take a few minutes depending on video length

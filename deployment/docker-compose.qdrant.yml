@@ -1,0 +1,16 @@
+version: "3.8"
+
+services:
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: qdrant
+    restart: unless-stopped
+    ports:
+      - "6333:6333"   # HTTP
+      - "6334:6334"   # gRPC
+    volumes:
+      - ../data/qdrant_data:/qdrant/storage
+      - ../data/qdrant_snapshots:/qdrant/snapshots
+    environment:
+      QDRANT__STORAGE__PERFORMANCE__MAX_SHARD_COUNT: 1
+      QDRANT__LOG_LEVEL: INFO

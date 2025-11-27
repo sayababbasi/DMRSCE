@@ -3,8 +3,10 @@ import numpy as np
 from typing import List, Dict, Any, Optional, Callable
 import gc
 from app.core.utils import get_logger
+from app.core.config import get_settings
 
 logger = get_logger()
+settings = get_settings()
 
 
 class Embedder:
@@ -150,17 +152,18 @@ class Embedder:
 
 _embedder_instance = None
 
-def get_embedder(model_name: str = "all-MiniLM-L6-v2") -> Embedder:
-
+def get_embedder(model_name: Optional[str] = None) -> Embedder:
+    
     global _embedder_instance
     if _embedder_instance is None:
-        _embedder_instance = Embedder(model_name)
+        resolved_model = model_name or settings.embedding_model or "sentence-transformers/all-MiniLM-L6-v2"
+        _embedder_instance = Embedder(resolved_model)
     return _embedder_instance
 
 
 def generate_chunk_embeddings(
     chunks: List[Dict[str, Any]],
-    model_name: str = "all-MiniLM-L6-v2",
+    model_name: Optional[str] = None,
     batch_size: int = 32,
     progress_callback: Optional[Callable[[int, int], None]] = None,
     memory_efficient: bool = True

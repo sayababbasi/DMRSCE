@@ -9,9 +9,10 @@ import toast from 'react-hot-toast';
 
 interface VoiceRecorderProps {
   onTranscribe: (text: string) => void;
+  disabled?: boolean;
 }
 
-export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ onTranscribe }) => {
+export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ onTranscribe, disabled = false }) => {
   const [isRecording, setIsRecording] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -96,7 +97,9 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ onTranscribe }) =>
           variant="outline"
           size="sm"
           onClick={startRecording}
+          disabled={disabled}
           className="flex items-center gap-2"
+          title={disabled ? "Select a video or PDF first" : "Record voice message"}
         >
           <Mic className="w-4 h-4" />
           Record

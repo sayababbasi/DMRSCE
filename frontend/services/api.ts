@@ -103,15 +103,17 @@ export const youtubeAPI = {
         use_sections: useSections ?? false,
       },
     }),
-  getQAHistory: (userId: number, videoId?: string, limit?: number, offset?: number) => 
-    api.get('/api/youtube/qa/history', { 
-      params: { 
-        user_id: userId, 
-        youtube_video_id: videoId,
-        limit: limit || 10,
-        offset: offset || 0
-      } 
-    }),
+  getQAHistory: (userId?: number, videoId?: string, limit?: number, offset?: number) => {
+    const params: any = {
+      youtube_video_id: videoId,
+      limit: limit || 10,
+      offset: offset || 0,
+    };
+    if (typeof userId === 'number') {
+      params.user_id = userId;
+    }
+    return api.get('/api/youtube/qa/history', { params });
+  },
   getSummaryHistory: (userId: number, videoId?: string) => 
     api.get('/api/youtube/summarize/history', { 
       params: { user_id: userId, youtube_video_id: videoId } 

@@ -129,12 +129,13 @@ class QdrantVectorStore:
                         logger.debug("Reusing existing shared in-memory Qdrant client")
                     self._client = _shared_memory_client
                 else:
-                    logger.info(f"Connecting to Qdrant at {self.host}:{self.port} (attempt {attempt}/{self._max_connection_attempts})")
+                    logger.info(f"Connecting to Qdrant at {self.host}:{self.port} (attempt {attempt}/{self._max_connection_attempts}), prefer_grpc={settings.QDRANT_PREFER_GRPC}")
                     self._client = QdrantClient(
                         host=self.host,
                         port=self.port,
+                        grpc_port=getattr(settings, 'QDRANT_GRPC_PORT', 6334),
                         timeout=self.timeout,
-                        prefer_grpc=False,
+                        prefer_grpc=getattr(settings, 'QDRANT_PREFER_GRPC', False),
                     )
                 
                 self._client.get_collections()

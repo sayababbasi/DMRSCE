@@ -1,7 +1,7 @@
 import os
 import threading
 from pathlib import Path
-from typing import Optional, List, Dict, Any, Union
+from typing import Optional, List, Dict, Any, Union, Callable
 from llama_cpp import Llama
 from app.core.config import get_settings
 from app.core.utils import get_logger
@@ -253,7 +253,7 @@ def generate_response(
     top_p: float = 0.9,
     top_k: int = 40,
     repeat_penalty: float = 1.1,
-    stop: Optional[List[str]] = None
+    stop: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """
     Generate response using Llama-3 model
@@ -279,7 +279,6 @@ def generate_response(
         stop = ["<|eot_id|>", "<|end_of_text|>", "\n\n\n"]
     
     try:
-        # Generate response
         response = model(
             prompt,
             max_tokens=max_tokens,
@@ -288,7 +287,7 @@ def generate_response(
             top_k=top_k,
             repeat_penalty=repeat_penalty,
             stop=stop,
-            echo=False,  # Don't echo the prompt
+            echo=False,
         )
         
         # Extract generated text
@@ -308,6 +307,8 @@ def generate_response(
         
         return result
         
+    except ValueError as ve:
+        raise RuntimeError(f"Text generation failed: {str(ve)}") from ve
     except Exception as e:
         logger.error(f"Generation failed: {str(e)}")
         raise RuntimeError(f"Text generation failed: {str(e)}") from e

@@ -1,10 +1,11 @@
 import json
 import pickle
 import numpy as np
+import time
 from pathlib import Path
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel, HttpUrl
-from typing import Optional
+from typing import Optional, Dict, Any, Callable
 from sqlalchemy.orm import Session
 from app.core.utils import get_logger
 from app.core.config import get_settings
@@ -30,6 +31,28 @@ settings = get_settings()
 router = APIRouter(prefix="/api/youtube", tags=["youtube"])
 logger = get_logger()
 
+
+def _detect_language(text: str) -> Optional[str]:
+    if not text:
+        return None
+    has_arabic = any(
+        (0x0600 <= ord(ch) <= 0x06FF) or (0x0750 <= ord(ch) <= 0x077F) or (0xFB50 <= ord(ch) <= 0xFDFF) or (0xFE70 <= ord(ch) <= 0xFEFF)
+        for ch in text
+    )
+    if has_arabic:
+        return "Urdu"
+    has_devanagari = any(0x0900 <= ord(ch) <= 0x097F for ch in text)
+    if has_devanagari:
+        return "Hindi"
+    t = text.lower()
+    roman_urdu_tokens = [
+        "hai","han","ho","kya","kia","ky","ka","kerna","krna","rha","raha","rahe",
+        "mera","ap","tum","btao","btana","sahi","galat","kyun","kesy","kis","kislye"
+    ]
+    hits = sum(1 for tok in roman_urdu_tokens if tok in t)
+    if hits >= 2:
+        return "Roman Urdu"
+    return "English"
 def _get_user_from_header(authorization: Optional[str], db: Session) -> Optional[User]:
     """Extract authenticated user from Authorization header."""
     if not authorization:
@@ -77,6 +100,11 @@ class YouTubeSummarizeRequest(BaseModel):
     user_id: Optional[int] = None  # For saving history
     save_history: bool = True  # Whether to save to database
     force: Optional[bool] = False  # Force regenerate even if summary exists
+
+class YouTubeReindexRequest(BaseModel):
+    youtube_video_id: Optional[str] = None
+    video_id: Optional[int] = None
+    delete_existing: bool = False
 
 
 @router.post("/process")
@@ -168,7 +196,8 @@ async def process_youtube_video(
             "title": video_record.title,
             "duration_seconds": video_record.duration_seconds,
             "channel_name": video_record.channel_name,
-            "video_id": video_record.video_id
+            "video_id": video_record.video_id,
+            "user_id": user_id  # Include user_id for per-user indexing
         }
 
         wav_audio_path = Path(result.get("wav_audio"))
@@ -429,7 +458,8 @@ async def process_youtube_video(
             is_duplicate, existing_video_id = storage_service.check_duplicate_video(
                 db=db,
                 video_id=video_record.id,
-                youtube_video_id=video_record.video_id
+                youtube_video_id=video_record.video_id,
+                user_id=user_id  # Check duplicate per user
             )
             
             if is_duplicate:
@@ -440,7 +470,8 @@ async def process_youtube_video(
                     "title": video_record.title,
                     "channel_name": video_record.channel_name,
                     "duration_seconds": video_record.duration_seconds,
-                    "video_id": video_record.id
+                    "video_id": video_record.id,
+                    "user_id": user_id  # Include user_id for per-user indexing
                 }
                 
                 index_result = storage_service.index_chunks_batch(
@@ -508,6 +539,110 @@ async def process_youtube_video(
         logger.exception("Processing failed")
         raise HTTPException(status_code=500, detail=str(error)) from error
 
+
+@router.post("/reindex")
+async def reindex_youtube_video(
+    payload: YouTubeReindexRequest,
+    db: Session = Depends(get_db),
+    authorization: str = Header(None)
+):
+    try:
+        current_user = _get_user_from_header(authorization, db)
+        if not current_user or not getattr(current_user, "is_admin", False):
+            raise HTTPException(status_code=403, detail="Admin privileges required")
+
+        youtube_video_id = payload.youtube_video_id if payload.youtube_video_id and payload.youtube_video_id != "string" else None
+        video_id = payload.video_id if payload.video_id and payload.video_id > 0 else None
+
+        if youtube_video_id:
+            extracted_id = _extract_youtube_id(youtube_video_id)
+            if extracted_id:
+                youtube_video_id = extracted_id
+            elif len(youtube_video_id) != 11:
+                raise HTTPException(status_code=400, detail="Invalid YouTube video ID format")
+
+        video = None
+        if video_id:
+            video = db.query(YouTubeVideo).filter(YouTubeVideo.id == video_id).first()
+        elif youtube_video_id:
+            video = db.query(YouTubeVideo).filter(YouTubeVideo.video_id == youtube_video_id).first()
+
+        if not video:
+            raise HTTPException(status_code=404, detail="Video not found")
+
+        chunks = db.query(YouTubeTranscriptChunk).filter(YouTubeTranscriptChunk.video_id == video.id).order_by(YouTubeTranscriptChunk.chunk_index).all()
+        if not chunks:
+            raise HTTPException(status_code=404, detail="No chunks found to reindex")
+
+        from app.ml.youtube.vector_storage import VectorStorageService
+        storage = VectorStorageService()
+
+        if payload.delete_existing:
+            try:
+                storage.delete_video_chunks(video.video_id, user_id=video.user_id)
+            except Exception:
+                pass
+
+        prepared = []
+        for c in chunks:
+            emb = None
+            if c.embedding:
+                try:
+                    emb = pickle.loads(c.embedding)
+                except Exception:
+                    emb = None
+            if emb is None:
+                continue
+            cleaned_text = clean_text(c.text)
+            prepared.append({
+                "chunk_id": c.chunk_uid,
+                "chunk_index": c.chunk_index,
+                "text": cleaned_text,
+                "start_time": c.start_time,
+                "end_time": c.end_time,
+                "duration": c.duration,
+                "num_segments": c.num_segments,
+                "text_length": len(cleaned_text) if cleaned_text is not None else c.text_length,
+                "strategy": c.strategy or "hybrid",
+                "avg_confidence": c.avg_confidence,
+                "video_id": video.id,
+                "embedding": emb,
+            })
+
+        if not prepared:
+            raise HTTPException(status_code=400, detail="No embeddings available to index")
+
+        video_metadata = {
+            "youtube_video_id": video.video_id,
+            "title": video.title,
+            "channel_name": video.channel_name,
+            "duration_seconds": video.duration_seconds,
+            "video_id": video.id,
+            "user_id": video.user_id  # Include user_id for per-user indexing
+        }
+
+        result = storage.index_chunks_batch(
+            chunks=prepared,
+            video_metadata=video_metadata,
+            db=db,
+            video_id=video.id
+        )
+
+        if result.get("success"):
+            video.is_indexed = True
+            db.commit()
+
+        return {
+            "status": "success" if result.get("success") else "failed",
+            "indexed_count": result.get("indexed_count", 0),
+            "failed_count": result.get("failed_count", 0),
+            "errors": result.get("errors", []),
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("Reindex failed")
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 @router.post("/qa")
 async def answer_youtube_question(
@@ -600,7 +735,8 @@ async def answer_youtube_question(
                 youtube_video_id=youtube_video_id,
                 similarity_threshold=similarity_threshold,
                 max_context_tokens=settings.LLM_MAX_CONTEXT_TOKENS,
-                use_cache=True
+                use_cache=True,
+                user_id=user_id  # Filter by user_id for proper isolation
             )
             
             results = retrieval_result.get("chunks", [])
@@ -622,7 +758,8 @@ async def answer_youtube_question(
                     top_k=payload.top_k,
                     similarity_threshold=similarity_threshold,
                     video_id=video_id,
-                    youtube_video_id=youtube_video_id
+                    youtube_video_id=youtube_video_id,
+                    user_id=user_id  # Filter by user_id for proper isolation
                 )
             finally:
                 retrieval_service.close()
@@ -641,12 +778,14 @@ async def answer_youtube_question(
         if payload.use_llm:
             try:
                 qa_chain = get_qa_chain(temperature=payload.temperature)
+                preferred_language = _detect_language(query_text)
                 qa_result = qa_chain.answer_question(
                     question=query_text,
                     context_chunks=results,
                     video_info=video_info,
                     combine_chunks=True,
-                    include_sources=payload.include_sources
+                    include_sources=payload.include_sources,
+                    preferred_language=preferred_language
                 )
                 
                 # Save to database if requested
@@ -734,6 +873,7 @@ async def answer_youtube_question(
         raise HTTPException(status_code=500, detail=str(error)) from error
 
 
+
 @router.post("/summarize")
 async def summarize_youtube_video(
     payload: YouTubeSummarizeRequest,
@@ -790,6 +930,8 @@ async def summarize_youtube_video(
                 detail="Video has not been transcribed yet. Please process the video first."
             )
         
+        # Clear any previous cancellation flag for this task
+        
         # Check if summary already exists for this user and video
         existing_summary = None
         if user_id and user_id > 0:
@@ -829,64 +971,127 @@ async def summarize_youtube_video(
             "video_url": video.video_url
         }
         
-        # Get transcript
-        transcripts = db.query(YouTubeTranscript).filter(
-            YouTubeTranscript.video_id == video.id
-        ).order_by(YouTubeTranscript.segment_index).all()
-        
-        if not transcripts:
-            raise HTTPException(
-                status_code=404,
-                detail="No transcript found for this video"
-            )
-        
-        # Build transcript text
-        transcript_text = clean_text(" ".join([t.segment_text for t in transcripts]))
-        
-        if not transcript_text or len(transcript_text.strip()) < 50:
-            raise HTTPException(
-                status_code=400,
-                detail="Transcript is too short to summarize"
-            )
+        # Start timing
+        import time
+        start_time = time.time()
         
         # Get summarization engine
         try:
             summarization_engine = get_summarization_engine()
             
-            if payload.use_sections:
-                # Get chunks as sections
-                chunks = db.query(YouTubeTranscriptChunk).filter(
-                    YouTubeTranscriptChunk.video_id == video.id
-                ).order_by(YouTubeTranscriptChunk.chunk_index).all()
+            # Optimize: Use chunks instead of full transcript for faster processing
+            chunks = db.query(YouTubeTranscriptChunk).filter(
+                YouTubeTranscriptChunk.video_id == video.id
+            ).order_by(YouTubeTranscriptChunk.chunk_index).all()
+            
+            if not chunks:
+                # Fallback to transcripts if no chunks available
+                transcripts = db.query(YouTubeTranscript).filter(
+                    YouTubeTranscript.video_id == video.id
+                ).order_by(YouTubeTranscript.segment_index).all()
                 
-                sections = [
-                    {
-                        "text": clean_text(chunk.text),
-                        "start_time": chunk.start_time,
-                        "end_time": chunk.end_time,
-                        "chunk_index": chunk.chunk_index
-                    }
-                    for chunk in chunks[:20]  # Limit to 20 sections
-                ]
+                if not transcripts:
+                    raise HTTPException(
+                        status_code=404,
+                        detail="No transcript found for this video"
+                    )
                 
-                if sections:
-                    result = summarization_engine.summarize_by_sections(
-                        sections=sections,
-                        video_info=video_info
+                transcript_text = clean_text(" ".join([t.segment_text for t in transcripts]))
+                
+                if not transcript_text or len(transcript_text.strip()) < 50:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Transcript is too short to summarize"
                     )
-                else:
-                    # Fallback to full transcript
-                    result = summarization_engine.summarize_transcript(
-                        transcript_text=transcript_text,
-                        summary_type=payload.summary_type,
-                        video_info=video_info
-                    )
-            else:
+                
                 result = summarization_engine.summarize_transcript(
                     transcript_text=transcript_text,
                     summary_type=payload.summary_type,
                     video_info=video_info
                 )
+            else:
+                # Smart truncation based on summary type for faster processing
+                truncation_ratios = {
+                    "short": 0.4,    # Use 40% of chunks for short summary
+                    "medium": 0.7,   # Use 70% of chunks for medium summary
+                    "detailed": 1.0  # Use 100% for detailed summary
+                }
+                
+                ratio = truncation_ratios.get(payload.summary_type, 0.7)
+                num_chunks_to_use = max(1, int(len(chunks) * ratio))
+                
+                # For short summaries, prioritize first chunks (intro) and some middle/end chunks
+                if payload.summary_type == "short" and len(chunks) > 5:
+                    # Take first 30%, skip middle, take last 10%
+                    first_count = max(1, int(len(chunks) * 0.3))
+                    last_count = max(1, int(len(chunks) * 0.1))
+                    selected_chunks = chunks[:first_count] + chunks[-last_count:]
+                else:
+                    selected_chunks = chunks[:num_chunks_to_use]
+                
+                logger.info(
+                    f"Using {len(selected_chunks)}/{len(chunks)} chunks for {payload.summary_type} summary "
+                    f"(ratio: {ratio:.0%})"
+                )
+                
+                if payload.use_sections:
+                    sections = [
+                        {
+                            "text": clean_text(chunk.text),
+                            "start_time": chunk.start_time,
+                            "end_time": chunk.end_time,
+                            "chunk_index": chunk.chunk_index
+                        }
+                        for chunk in selected_chunks[:20]  # Limit to 20 sections max
+                    ]
+                    
+                    if sections:
+                        result = summarization_engine.summarize_by_sections(
+                            sections=sections,
+                            video_info=video_info
+                        )
+                    else:
+                        # Build transcript from selected chunks
+                        transcript_text = clean_text(" ".join([chunk.text for chunk in selected_chunks]))
+                        
+                        result = summarization_engine.summarize_transcript(
+                            transcript_text=transcript_text,
+                            summary_type=payload.summary_type,
+                            video_info=video_info
+                        )
+                else:
+                    # Build transcript from selected chunks (faster than full transcript)
+                    transcript_text = clean_text(" ".join([chunk.text for chunk in selected_chunks]))
+                    
+                    if not transcript_text or len(transcript_text.strip()) < 50:
+                        raise HTTPException(
+                            status_code=400,
+                            detail="Transcript is too short to summarize"
+                        )
+                    
+                    # Calculate max_length based on summary type for further optimization
+                    max_lengths = {
+                        "short": 2000,
+                        "medium": 5000,
+                        "detailed": None
+                    }
+                    max_length = max_lengths.get(payload.summary_type, 5000)
+                    
+                    result = summarization_engine.summarize_transcript(
+                        transcript_text=transcript_text,
+                        summary_type=payload.summary_type,
+                        video_info=video_info,
+                        max_length=max_length
+                    )
+            
+            # Calculate processing time
+            processing_time = time.time() - start_time
+            processing_time_seconds = round(processing_time, 2)
+            
+            logger.info(
+                f"Summary generation completed in {processing_time_seconds}s "
+                f"(type: {payload.summary_type}, tokens: {result.get('tokens_used', 0)})"
+            )
             
             # Save to database if requested
             summary_history_id = None
@@ -923,6 +1128,7 @@ async def summarize_youtube_video(
                 "video_title": video.title,
                 "summary_history_id": summary_history_id,
                 "from_cache": False,
+                "processing_time_seconds": processing_time_seconds,
                 **result
             }
             
@@ -1083,18 +1289,33 @@ async def list_youtube_videos(
 
 @router.get("/qa/history")
 async def get_qa_history(
-    user_id: int,
+    user_id: Optional[int] = None,
     video_id: Optional[int] = None,
     youtube_video_id: Optional[str] = None,
     limit: int = 10,
     offset: int = 0,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    authorization: str = Header(None)
 ):
-    """Get QA history for a user with pagination"""
+    """Get QA history for a user with pagination. If user_id is not provided, infer from Authorization token."""
     try:
+        current_user = _get_user_from_header(authorization, db)
+        if user_id is None:
+            if not current_user:
+                raise HTTPException(status_code=401, detail="Authentication required")
+            user_id = current_user.id
+        elif current_user and (not current_user.is_admin) and user_id != current_user.id:
+            raise HTTPException(status_code=403, detail="Not authorized to view this history")
+
         # Always filter by user_id first
         query = db.query(YouTubeQAHistory).filter(YouTubeQAHistory.user_id == user_id)
-        
+
+        # Normalize youtube_video_id if provided (accept URL or ID)
+        if youtube_video_id:
+            extracted = _extract_youtube_id(youtube_video_id)
+            if extracted:
+                youtube_video_id = extracted
+
         if video_id:
             # Verify video belongs to user
             video = db.query(YouTubeVideo).filter(
@@ -1129,13 +1350,13 @@ async def get_qa_history(
                     "history": []
                 }
             query = query.filter(YouTubeQAHistory.video_id == video.id)
-        
+
         # Get total count
         total_count = query.count()
-        
+
         # Get paginated results (ordered by created_at desc, so newest first)
         history = query.order_by(YouTubeQAHistory.created_at.desc()).offset(offset).limit(limit).all()
-        
+
         return {
             "status": "success",
             "count": len(history),
@@ -1158,6 +1379,8 @@ async def get_qa_history(
                 for h in history
             ]
         }
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to get QA history: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e)) from e

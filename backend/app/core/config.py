@@ -41,13 +41,15 @@ class Settings:
     ffmpeg_path: Optional[str] = os.getenv("FFMPEG_PATH", None)
     whisper_model_path: Path = MODELS_DIR / "whisper" / "whisper-base"  
     tts_model_path: Path = MODELS_DIR / "tts" / "en_vctk"
-    embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    embedding_model: str = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
     
     CHUNK_SIZE = 500
     CHUNK_OVERLAP = 50
     MAX_FILE_SIZE = 50 * 1024 * 1024
     QDRANT_HOST = os.getenv("QDRANT_HOST", "localhost")
     QDRANT_PORT = int(os.getenv("QDRANT_PORT", "6333"))
+    QDRANT_GRPC_PORT = int(os.getenv("QDRANT_GRPC_PORT", "6334"))
+    QDRANT_PREFER_GRPC = os.getenv("QDRANT_PREFER_GRPC", "false").lower() == "true"
     QDRANT_USE_MEMORY = os.getenv("QDRANT_USE_MEMORY", "false").lower() == "true"
     COLLECTION_NAME = "pdf_documents"
     YOUTUBE_COLLECTION_NAME = os.getenv("YOUTUBE_COLLECTION_NAME", "youtube_transcripts")

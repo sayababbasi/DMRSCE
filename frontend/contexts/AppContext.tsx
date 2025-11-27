@@ -30,7 +30,7 @@ interface AppContextType extends AppState {
   setUser: (user: User | null) => void;
   setAuthenticated: (isAuthenticated: boolean) => void;
   addMessage: (message: ChatMessage) => void;
-  setMessages: (messages: ChatMessage[]) => void;
+  setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>;
   clearMessages: () => void;
   setChatContext: (context: { pdfId?: number; videoId?: string } | null) => void;
   setSidebarOpen: (open: boolean) => void;

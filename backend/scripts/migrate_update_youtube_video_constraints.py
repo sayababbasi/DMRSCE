@@ -53,11 +53,20 @@ def migrate():
         # Drop old unique constraint on youtube_videos.video_id if it exists
         run_sql("ALTER TABLE youtube_videos DROP CONSTRAINT IF EXISTS youtube_videos_video_id_key;")
         run_sql("ALTER TABLE youtube_videos DROP CONSTRAINT IF EXISTS uq_user_video_id;")
+        
+        # Drop unique index on video_id alone if it exists (this is the main issue)
+        run_sql("DROP INDEX IF EXISTS ix_youtube_videos_video_id;")
 
         # Add new composite unique constraint (user_id, video_id)
         run_sql(
             "ALTER TABLE youtube_videos "
             "ADD CONSTRAINT uq_user_video_id UNIQUE (user_id, video_id);"
+        )
+        
+        # Recreate non-unique index on video_id for performance (NOT unique)
+        run_sql(
+            "CREATE INDEX IF NOT EXISTS ix_youtube_videos_video_id "
+            "ON youtube_videos(video_id);"
         )
 
         # Ensure summary table has uniqueness per user/video/type/sections

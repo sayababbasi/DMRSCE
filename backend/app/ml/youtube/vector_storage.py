@@ -31,22 +31,40 @@ class VectorStorageService:
         self,
         db: Session,
         video_id: int,
-        youtube_video_id: str
+        youtube_video_id: str,
+        user_id: Optional[int] = None
     ) -> Tuple[bool, Optional[int]]:
+        """
+        Check if video is already indexed for a specific user.
+        If user_id is provided, only checks for that user's video.
+        This allows different users to process the same video independently.
+        """
         try:
-            video = db.query(YouTubeVideo).filter(
+            # Check database for video - must match both video_id AND user_id
+            query = db.query(YouTubeVideo).filter(
                 YouTubeVideo.video_id == youtube_video_id
-            ).first()
+            )
+            
+            if user_id is not None:
+                query = query.filter(YouTubeVideo.user_id == user_id)
+            
+            video = query.first()
             
             if video:
-                if video.is_indexed and video.total_chunks > 0:
+                # Only check if this specific video (with user_id) is indexed
+                if video.id == video_id and video.is_indexed and video.total_chunks > 0:
                     try:
+                        # Check Qdrant with both youtube_video_id and user_id filter
+                        filter_conditions = {"youtube_video_id": youtube_video_id}
+                        if user_id is not None:
+                            filter_conditions["user_id"] = user_id
+                        
                         count = self.vector_store.count_points(
-                            filter_conditions={"youtube_video_id": youtube_video_id}
+                            filter_conditions=filter_conditions
                         )
                         if count > 0:
                             logger.info(
-                                f"Video {youtube_video_id} already indexed in Qdrant "
+                                f"Video {youtube_video_id} (user_id={user_id}) already indexed in Qdrant "
                                 f"({count} points found)"
                             )
                             return True, video.id
@@ -103,6 +121,10 @@ class VectorStorageService:
                 "created_at": datetime.utcnow().isoformat(),
             }
             
+            # Add user_id to payload for filtering per user
+            if video_metadata.get("user_id") is not None:
+                payload["user_id"] = int(video_metadata["user_id"])
+            
             if chunk.get("avg_confidence") is not None:
                 payload["avg_confidence"] = float(chunk.get("avg_confidence"))
             
@@ -118,8 +140,16 @@ class VectorStorageService:
             if video_metadata.get("duration_seconds"):
                 payload["video_duration"] = int(video_metadata["duration_seconds"])
             
+            # Use original chunk_id (UUID) as point ID - Qdrant requires valid UUID or integer
+            # Uniqueness is guaranteed by UUID generation, and user_id in payload ensures filtering
+            point_id = str(chunk.get("chunk_id"))
+            
+            # Qdrant accepts UUID strings, integers, or strings that don't look like UUIDs
+            # Since chunk_id is already a UUID, we can use it directly
+            # The user_id in payload will be used for filtering, not in the point ID
+            
             prepared_chunks.append({
-                "id": str(chunk.get("chunk_id")),
+                "id": point_id,
                 "vector": embedding,
                 "payload": payload
             })
@@ -211,8 +241,41 @@ class VectorStorageService:
                     
                 except Exception as e:
                     last_error = e
+                    error_str = str(e)
+                    
+                    # Check if it's a storage corruption error
+                    is_storage_error = (
+                        "failed to open file" in error_str.lower() or
+                        "no such file or directory" in error_str.lower() or
+                        "service internal error" in error_str.lower()
+                    )
+                    
+                    if is_storage_error and retry == 1:
+                        # Try to recreate collection on first retry if storage error
+                        logger.warning(
+                            f"Detected Qdrant storage error, attempting to recreate collection..."
+                        )
+                        try:
+                            client = self.vector_store._get_client()
+                            # Try to delete and recreate collection
+                            try:
+                                client.delete_collection(self.vector_store.collection_name)
+                                logger.info(f"Deleted corrupted collection: {self.vector_store.collection_name}")
+                                import time
+                                time.sleep(1.0)  # Wait for deletion to complete
+                            except Exception as del_err:
+                                logger.warning(f"Could not delete collection (may not exist): {del_err}")
+                            
+                            # Recreate collection
+                            self.vector_store.create_collection(recreate=False)
+                            logger.info(f"Recreated collection: {self.vector_store.collection_name}")
+                            import time
+                            time.sleep(0.5)  # Wait for collection to be ready
+                        except Exception as recreate_err:
+                            logger.error(f"Failed to recreate collection: {recreate_err}")
+                    
                     logger.warning(
-                        f"Batch {batch_num} insertion failed (attempt {retry}/{self.max_retries}): {str(e)}"
+                        f"Batch {batch_num} insertion failed (attempt {retry}/{self.max_retries}): {error_str[:200]}"
                     )
                     if retry < self.max_retries:
                         import time
@@ -235,10 +298,25 @@ class VectorStorageService:
                         )
                         total_indexed += 1
                     except Exception as e:
+                        error_str = str(e)
+                        # Check if it's a storage corruption error
+                        is_storage_error = (
+                            "failed to open file" in error_str.lower() or
+                            "no such file or directory" in error_str.lower() or
+                            "service internal error" in error_str.lower()
+                        )
+                        
+                        if is_storage_error:
+                            logger.error(
+                                f"Qdrant storage corruption detected. "
+                                f"Please restart Qdrant server or recreate collection manually. "
+                                f"Error: {error_str[:200]}"
+                            )
+                        
                         total_failed += 1
                         failed_chunks.append(chunk["id"])
-                        errors.append(f"Chunk {chunk['id']}: {str(e)}")
-                        logger.error(f"Failed to index chunk {chunk['id']}: {str(e)}")
+                        errors.append(f"Chunk {chunk['id']}: {error_str[:200]}")
+                        logger.error(f"Failed to index chunk {chunk['id']}: {error_str[:200]}")
         
         if db and video_id:
             try:
@@ -254,7 +332,8 @@ class VectorStorageService:
         if self.verify_after_insert and total_indexed > 0:
             verification_result = self.verify_storage(
                 video_metadata.get("youtube_video_id"),
-                expected_count=total_indexed
+                expected_count=total_indexed,
+                user_id=video_metadata.get("user_id")
             )
         
         result = {
@@ -274,18 +353,26 @@ class VectorStorageService:
     def verify_storage(
         self,
         youtube_video_id: str,
-        expected_count: Optional[int] = None
+        expected_count: Optional[int] = None,
+        user_id: Optional[int] = None
     ) -> Dict[str, Any]:
         try:
+            filter_conditions = {"youtube_video_id": youtube_video_id}
+            if user_id is not None:
+                filter_conditions["user_id"] = user_id
+            
             actual_count = self.vector_store.count_points(
-                filter_conditions={"youtube_video_id": youtube_video_id}
+                filter_conditions=filter_conditions
             )
             
-            sample_results = self.vector_store.search(
-                query_vector=[0.0] * settings.VECTOR_SIZE,
-                limit=min(5, actual_count),
-                filter_conditions={"youtube_video_id": youtube_video_id}
-            )
+            # Only search if there are points, otherwise limit=0 causes error
+            sample_results = []
+            if actual_count > 0:
+                sample_results = self.vector_store.search(
+                    query_vector=[0.0] * settings.VECTOR_SIZE,
+                    limit=min(5, actual_count),
+                    filter_conditions=filter_conditions
+                )
             
             verification = {
                 "verified": True,
@@ -316,7 +403,8 @@ class VectorStorageService:
     
     def delete_video_chunks(
         self,
-        youtube_video_id: str
+        youtube_video_id: str,
+        user_id: Optional[int] = None
     ) -> bool:
 
         try:
@@ -327,14 +415,23 @@ class VectorStorageService:
             client = self.vector_store._get_client()
             self.vector_store.ensure_collection_exists()
             
-            filter_condition = Filter(
-                must=[
+            # Build filter conditions - include user_id if provided
+            filter_conditions = [
+                FieldCondition(
+                    key="youtube_video_id",
+                    match=MatchValue(value=youtube_video_id)
+                )
+            ]
+            
+            if user_id is not None:
+                filter_conditions.append(
                     FieldCondition(
-                        key="youtube_video_id",
-                        match=MatchValue(value=youtube_video_id)
+                        key="user_id",
+                        match=MatchValue(value=user_id)
                     )
-                ]
-            )
+                )
+            
+            filter_condition = Filter(must=filter_conditions)
             
             point_ids = []
             offset = None

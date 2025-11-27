@@ -39,7 +39,8 @@ class RetrievalService:
         video_id: Optional[int] = None,
         youtube_video_id: Optional[str] = None,
         channel_name: Optional[str] = None,
-        min_confidence: Optional[float] = None
+        min_confidence: Optional[float] = None,
+        user_id: Optional[int] = None
     ) -> List[Dict[str, Any]]:
         start_time = time.time()
         
@@ -61,14 +62,20 @@ class RetrievalService:
             raise ValueError(f"Unsupported query type: {type(query)}")
         
         filter_conditions = {}
-        if video_id is not None and video_id > 0:
-            filter_conditions["video_id"] = int(video_id)
-            logger.debug(f"Added video_id filter: {int(video_id)} (type: {type(int(video_id))})")
         if youtube_video_id is not None and youtube_video_id != "string" and youtube_video_id.strip():
-            filter_conditions["youtube_video_id"] = str(youtube_video_id).strip()
+            # Filter by youtube_video_id - now with user_id for proper isolation
+            filter_conditions = {"youtube_video_id": str(youtube_video_id).strip()}
             logger.debug(f"Added youtube_video_id filter: {youtube_video_id}")
+        elif video_id is not None and video_id > 0:
+            # Fallback: restrict to a specific DB video if global id not provided
+            filter_conditions = {"video_id": int(video_id)}
+            logger.debug(f"Added video_id filter: {int(video_id)} (type: {type(int(video_id))})")
         if channel_name is not None:
             filter_conditions["channel_name"] = channel_name
+        # Add user_id filter for proper per-user isolation
+        if user_id is not None:
+            filter_conditions["user_id"] = int(user_id)
+            logger.debug(f"Added user_id filter: {user_id}")
         
         if filter_conditions:
             logger.info(f"Search filters: {filter_conditions}")

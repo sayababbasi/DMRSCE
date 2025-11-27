@@ -329,7 +329,8 @@ class RAGRetrievalEngine:
         youtube_video_id: Optional[str] = None,
         similarity_threshold: Optional[float] = None,
         max_context_tokens: Optional[int] = None,
-        use_cache: bool = True
+        use_cache: bool = True,
+        user_id: Optional[int] = None
     ) -> Dict[str, Any]:
         start_time = time.time()
         
@@ -356,7 +357,8 @@ class RAGRetrievalEngine:
                 top_k=top_k or self.retrieval_service.default_top_k,
                 similarity_threshold=similarity_threshold,
                 video_id=video_id,
-                youtube_video_id=youtube_video_id
+                youtube_video_id=youtube_video_id,
+                user_id=user_id
             )
             
             for result in results:
