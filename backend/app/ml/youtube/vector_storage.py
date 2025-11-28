@@ -118,6 +118,7 @@ class VectorStorageService:
                 "num_segments": int(chunk.get("num_segments", 0)),
                 "text_length": int(chunk.get("text_length", 0)),
                 "strategy": chunk.get("strategy", "hybrid"),
+                "transcript_language": str(video_metadata.get("transcript_language", "en")),
                 "created_at": datetime.utcnow().isoformat(),
             }
             

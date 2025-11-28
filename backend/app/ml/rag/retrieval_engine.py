@@ -330,7 +330,8 @@ class RAGRetrievalEngine:
         similarity_threshold: Optional[float] = None,
         max_context_tokens: Optional[int] = None,
         use_cache: bool = True,
-        user_id: Optional[int] = None
+        user_id: Optional[int] = None,
+        transcript_language: Optional[str] = None
     ) -> Dict[str, Any]:
         start_time = time.time()
         
@@ -358,7 +359,8 @@ class RAGRetrievalEngine:
                 similarity_threshold=similarity_threshold,
                 video_id=video_id,
                 youtube_video_id=youtube_video_id,
-                user_id=user_id
+                user_id=user_id,
+                transcript_language=transcript_language
             )
             
             for result in results:
@@ -368,6 +370,19 @@ class RAGRetrievalEngine:
                     seen_chunk_ids.add(chunk_id)
         
         logger.info(f"Retrieved {len(all_results)} unique chunks from {len(queries)} queries")
+        
+        # Apply strict similarity threshold filtering before reranking
+        if similarity_threshold is not None and similarity_threshold > 0:
+            initial_count = len(all_results)
+            all_results = [
+                r for r in all_results 
+                if r.get("similarity_score", 0.0) >= similarity_threshold
+            ]
+            if initial_count > len(all_results):
+                logger.info(
+                    f"Filtered {initial_count - len(all_results)} chunks below similarity threshold {similarity_threshold}. "
+                    f"Keeping {len(all_results)} chunks above threshold."
+                )
         
         if self.use_reranking and all_results:
             all_results = self.reranker.rerank(

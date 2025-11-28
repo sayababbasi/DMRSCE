@@ -41,7 +41,15 @@ class Settings:
     ffmpeg_path: Optional[str] = os.getenv("FFMPEG_PATH", None)
     whisper_model_path: Path = MODELS_DIR / "whisper" / "whisper-base"  
     tts_model_path: Path = MODELS_DIR / "tts" / "en_vctk"
-    embedding_model: str = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
+    embedding_model: str = os.getenv("EMBEDDING_MODEL", "paraphrase-multilingual-MiniLM-L12-v2")
+    
+    @property
+    def embedding_model_path(self) -> Optional[str]:
+        """Get local embedding model path if exists, otherwise return model name for cache"""
+        local_model_path = self.MODELS_DIR / "embeddings" / "paraphrase-multilingual-MiniLM-L12-v2"
+        if local_model_path.exists() and local_model_path.is_dir():
+            return str(local_model_path)
+        return self.embedding_model
     
     CHUNK_SIZE = 500
     CHUNK_OVERLAP = 50
@@ -53,9 +61,9 @@ class Settings:
     QDRANT_USE_MEMORY = os.getenv("QDRANT_USE_MEMORY", "false").lower() == "true"
     COLLECTION_NAME = "pdf_documents"
     YOUTUBE_COLLECTION_NAME = os.getenv("YOUTUBE_COLLECTION_NAME", "youtube_transcripts")
-    VECTOR_SIZE = 384
+    VECTOR_SIZE = int(os.getenv("VECTOR_SIZE", "384"))
     TOP_K_RESULTS = 3
-    SIMILARITY_THRESHOLD = 0.7
+    SIMILARITY_THRESHOLD = 0.5
     BATCH_SIZE = 8
 
     WHISPER_MODEL_SIZE = os.getenv("WHISPER_MODEL_SIZE", "base") 
@@ -76,12 +84,12 @@ class Settings:
     # LLM Settings
     LLM_MODEL_TYPE = os.getenv("LLM_MODEL_TYPE", "llama").lower() 
     LLM_MODEL_PATH = os.getenv("LLM_MODEL_PATH", None)
-    LLM_N_CTX = int(os.getenv("LLM_N_CTX", "2048")) 
+    LLM_N_CTX = int(os.getenv("LLM_N_CTX", "512")) 
     LLM_N_THREADS = int(os.getenv("LLM_N_THREADS", "4"))
     LLM_N_GPU_LAYERS = int(os.getenv("LLM_N_GPU_LAYERS", "0")) 
     LLM_TEMPERATURE = float(os.getenv("LLM_TEMPERATURE", "0.7")) 
     LLM_TOP_P = float(os.getenv("LLM_TOP_P", "0.9")) 
-    LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "512"))  
+    LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "256"))  # Reduced for faster responses  
     LLM_REPEAT_PENALTY = float(os.getenv("LLM_REPEAT_PENALTY", "1.1"))  
     
     # LLM Model Download Settings

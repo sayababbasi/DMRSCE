@@ -129,12 +129,12 @@ def _load_llama_model() -> Optional[Llama]:
             n_threads = int(os.getenv("LLAMA_N_THREADS", settings.LLM_N_THREADS))
             n_gpu_layers = int(os.getenv("LLAMA_N_GPU_LAYERS", settings.LLM_N_GPU_LAYERS))
             
-            if n_ctx > 2048:
-                logger.warning(f"n_ctx={n_ctx} is large, reducing to 2048 for memory efficiency")
-                n_ctx = 2048
-            elif n_ctx < 512:
-                logger.warning(f"n_ctx={n_ctx} is very small, setting to 512 minimum")
-                n_ctx = 512
+            if n_ctx > 1024:
+                logger.warning(f"n_ctx={n_ctx} is large, reducing to 1024 for memory efficiency")
+                n_ctx = 1024
+            elif n_ctx < 256:
+                logger.warning(f"n_ctx={n_ctx} is very small, setting to 256 minimum")
+                n_ctx = 256
             
             try:
                 import torch
@@ -146,6 +146,9 @@ def _load_llama_model() -> Optional[Llama]:
             logger.info(f"Model parameters: n_ctx={n_ctx}, n_threads={n_threads}, n_gpu_layers={n_gpu_layers}")
             
             try:
+                import gc
+                gc.collect()
+                
                 _llama_model = Llama(
                     model_path=str(model_path),
                     n_ctx=n_ctx,
@@ -154,8 +157,8 @@ def _load_llama_model() -> Optional[Llama]:
                     verbose=False,
                     use_mmap=True,
                     use_mlock=False,
-                    n_batch=256,
-                    n_ubatch=256,
+                    n_batch=128,
+                    n_ubatch=128,
                     logits_all=False,
                     embedding=False,
                 )
@@ -163,7 +166,10 @@ def _load_llama_model() -> Optional[Llama]:
                 error_str = str(e).lower()
                 if "allocate" in error_str or "memory" in error_str or "buffer" in error_str:
                     logger.warning(f"Memory allocation failed with n_ctx={n_ctx}, trying smaller context...")
-                    for retry_ctx in [1024, 512]:
+                    import gc
+                    gc.collect()
+                    
+                    for retry_ctx in [512, 256, 128]:
                         try:
                             logger.info(f"Retrying with n_ctx={retry_ctx}")
                             _llama_model = Llama(
@@ -174,8 +180,8 @@ def _load_llama_model() -> Optional[Llama]:
                                 verbose=False,
                                 use_mmap=True,
                                 use_mlock=False,
-                                n_batch=128,
-                                n_ubatch=128,
+                                n_batch=64,
+                                n_ubatch=64,
                                 logits_all=False,
                                 embedding=False,
                             )
@@ -184,9 +190,10 @@ def _load_llama_model() -> Optional[Llama]:
                             logger.info(f"Model loaded successfully with n_ctx={retry_ctx}")
                             break
                         except Exception as retry_e:
-                            if retry_ctx == 512:
-                                logger.error(f"Failed to load model even with n_ctx=512: {str(retry_e)}")
-                                raise RuntimeError(f"Model loading failed due to insufficient memory. Try: 1) Close other applications 2) Use smaller model 3) Reduce LLAMA_N_CTX to 512 or less") from retry_e
+                            if retry_ctx == 128:
+                                logger.error(f"Failed to load model even with n_ctx=128: {str(retry_e)}")
+                                raise RuntimeError(f"Model loading failed due to insufficient memory. Try: 1) Close other applications 2) Use smaller model 3) Reduce LLAMA_N_CTX to 128 or less") from retry_e
+                            gc.collect()
                             continue
                 else:
                     raise

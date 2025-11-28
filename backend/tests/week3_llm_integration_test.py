@@ -28,14 +28,14 @@ def test_model_loading():
     try:
         model = get_llama_model()
         if model:
-            print("✓ Model loaded successfully")
+            print("[OK] Model loaded successfully")
             print(f"  Model type: {type(model)}")
             return True
         else:
-            print("✗ Model loading failed")
+            print("[FAIL] Model loading failed")
             return False
     except Exception as e:
-        print(f"✗ Model loading error: {str(e)}")
+        print(f"[FAIL] Model loading error: {str(e)}")
         return False
 
 
@@ -55,16 +55,16 @@ def test_prompt_formatting():
         )
         
         if prompt and len(prompt) > 0:
-            print("✓ Prompt formatted successfully")
+            print("[OK] Prompt formatted successfully")
             print(f"  Prompt length: {len(prompt)} characters")
             print(f"  Contains system prompt: {'system' in prompt.lower()}")
             print(f"  Contains user message: {'python' in prompt.lower()}")
             return True
         else:
-            print("✗ Prompt formatting failed")
+            print("[FAIL] Prompt formatting failed")
             return False
     except Exception as e:
-        print(f"✗ Prompt formatting error: {str(e)}")
+        print(f"[FAIL] Prompt formatting error: {str(e)}")
         return False
 
 
@@ -94,15 +94,15 @@ def test_basic_generation():
         tokens = response.get("tokens_generated", 0)
         
         if answer:
-            print("✓ Generation successful")
+            print("[OK] Generation successful")
             print(f"  Response: {answer[:100]}...")
             print(f"  Tokens generated: {tokens}")
             return True
         else:
-            print("✗ Generation failed - no response")
+            print("[FAIL] Generation failed - no response")
             return False
     except Exception as e:
-        print(f"✗ Generation error: {str(e)}")
+        print(f"[FAIL] Generation error: {str(e)}")
         return False
 
 
@@ -158,16 +158,16 @@ def test_qa_chain():
         confidence = result.get("confidence", 0.0)
         
         if answer:
-            print("✓ QA chain successful")
+            print("[OK] QA chain successful")
             print(f"  Answer: {answer[:150]}...")
             print(f"  Confidence: {confidence:.2f}")
             print(f"  Sources: {len(sources)}")
             return True
         else:
-            print("✗ QA chain failed - no answer")
+            print("[FAIL] QA chain failed - no answer")
             return False
     except Exception as e:
-        print(f"✗ QA chain error: {str(e)}")
+        print(f"[FAIL] QA chain error: {str(e)}")
         import traceback
         traceback.print_exc()
         return False
@@ -209,15 +209,15 @@ def test_summarization():
         key_points = result.get("key_points", [])
         
         if summary:
-            print("✓ Summarization successful")
+            print("[OK] Summarization successful")
             print(f"  Summary: {summary[:200]}...")
             print(f"  Key points: {len(key_points)}")
             return True
         else:
-            print("✗ Summarization failed - no summary")
+            print("[FAIL] Summarization failed - no summary")
             return False
     except Exception as e:
-        print(f"✗ Summarization error: {str(e)}")
+        print(f"[FAIL] Summarization error: {str(e)}")
         import traceback
         traceback.print_exc()
         return False
@@ -255,7 +255,7 @@ def run_all_tests():
     total = len(results)
     
     for test_name, result in results:
-        status = "✓ PASS" if result else "✗ FAIL"
+        status = "[PASS]" if result else "[FAIL]"
         print(f"{status}: {test_name}")
     
     print("=" * 60)

@@ -44,9 +44,9 @@ export const SummaryTypeModal: React.FC<SummaryTypeModalProps> = ({
     
     const estimated = Math.ceil(durationMinutes * baseTimePerMinute[type]);
     
-    // Minimum and maximum bounds
-    const minTime = type === 'short' ? 60 : type === 'medium' ? 90 : 120;
-    const maxTime = type === 'short' ? 180 : type === 'medium' ? 300 : 600;
+    // Minimum and maximum bounds (increased by 30 seconds)
+    const minTime = type === 'short' ? 90 : type === 'medium' ? 120 : 150;
+    const maxTime = type === 'short' ? 210 : type === 'medium' ? 330 : 630;
     
     return Math.max(minTime, Math.min(maxTime, estimated));
   };

@@ -105,7 +105,7 @@ export const YouTubeList: React.FC = () => {
 
   const calculateEstimatedTime = (durationSeconds?: number, summaryType: 'short' | 'medium' | 'detailed' = 'medium'): number => {
     if (!durationSeconds) {
-      return summaryType === 'short' ? 60 : summaryType === 'medium' ? 120 : 180;
+      return summaryType === 'short' ? 90 : summaryType === 'medium' ? 120 : 150;
     }
     
     const durationMinutes = durationSeconds / 60;
@@ -119,9 +119,9 @@ export const YouTubeList: React.FC = () => {
     
     const estimated = Math.ceil(durationMinutes * baseTimePerMinute[summaryType]);
     
-    // Minimum and maximum bounds
-    const minTime = summaryType === 'short' ? 60 : summaryType === 'medium' ? 90 : 120;
-    const maxTime = summaryType === 'short' ? 180 : summaryType === 'medium' ? 300 : 600;
+    // Minimum and maximum bounds (increased by 30 seconds)
+    const minTime = summaryType === 'short' ? 90 : summaryType === 'medium' ? 120 : 150;
+    const maxTime = summaryType === 'short' ? 210 : summaryType === 'medium' ? 330 : 630;
     
     return Math.max(minTime, Math.min(maxTime, estimated));
   };

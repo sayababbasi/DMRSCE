@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/Button';
 import { useApp, ChatMessage } from '@/contexts/AppContext';
 import { chatAPI, pdfAPI, youtubeAPI } from '@/services/api';
 import { VoiceRecorder } from '@/components/voice/VoiceRecorder';
-import { VoicePlayer } from '@/components/voice/VoicePlayer';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 
@@ -342,20 +341,25 @@ export const ChatInterface = () => {
                     <div className="mt-2 pt-2 border-t border-gray-300">
                       <p className="text-xs font-semibold mb-1">Sources:</p>
                       {message.sources.map((source, idx) => (
-                        <div key={idx} className="text-xs opacity-80">
+                        <div key={idx} className="text-xs opacity-80 mb-1">
                           {source.type === 'pdf' ? (
                             <FileText className="inline w-3 h-3 mr-1" />
                           ) : (
                             <Youtube className="inline w-3 h-3 mr-1" />
                           )}
-                          {source.reference}
+                          <span className="font-medium">{source.reference || source.timestamp}</span>
+                          {source.text && (
+                            <div className="ml-4 mt-0.5 text-xs opacity-70 italic">
+                              "{source.text}"
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
                   )}
                   <div className="flex items-center justify-between mt-2">
                     <p className="text-xs opacity-70">
-                      {format(message.timestamp, 'HH:mm')}
+                      {format(message.timestamp, 'hh:mm a')}
                     </p>
                     {/* Speaker button for assistant messages */}
                     {message.role === 'assistant' && (
@@ -436,11 +440,6 @@ export const ChatInterface = () => {
             )}
           </Button>
         </div>
-        {lastResponse && (
-          <div className="flex justify-end">
-            <VoicePlayer text={lastResponse} />
-          </div>
-        )}
       </div>
     </div>
   );

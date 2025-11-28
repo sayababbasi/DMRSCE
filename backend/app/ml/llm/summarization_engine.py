@@ -24,13 +24,24 @@ class SummarizationEngine:
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None
     ):
-        # For summarization, we need more tokens
-        self.max_context_tokens = max_context_tokens or (settings.LLM_N_CTX - 1000)
+        # Get actual model context window if model is loaded
+        model = get_llama_model()
+        if model and hasattr(model, 'n_ctx'):
+            actual_ctx = model.n_ctx()
+        else:
+            # Fallback to settings
+            actual_ctx = settings.LLM_N_CTX
+        
+        # For summarization, use smaller context to avoid memory issues
+        # Reserve space for prompt formatting and response
+        default_ctx = min(actual_ctx, 512)
+        self.max_context_tokens = max_context_tokens or max(100, default_ctx - 300)  # More conservative reserve
+        
         self.temperature = temperature or (settings.LLM_TEMPERATURE * 0.8)  # Slightly lower for summaries
-        self.max_tokens = max_tokens or (settings.LLM_MAX_TOKENS * 2)  # More tokens for summaries
+        self.max_tokens = max_tokens or min(settings.LLM_MAX_TOKENS * 2, actual_ctx // 2)  # Don't exceed half of context
         
         # Verify model is loaded
-        if not get_llama_model():
+        if not model:
             logger.warning("Llama-3 model not loaded. Will attempt to load on first use.")
     
     def summarize_transcript(
@@ -81,20 +92,110 @@ class SummarizationEngine:
                 include_sections=True
             )
             
-            # Format for Llama-3
+            # Get actual model context window first
+            model = get_llama_model()
+            if model and hasattr(model, 'n_ctx'):
+                actual_ctx = model.n_ctx()
+            else:
+                actual_ctx = settings.LLM_N_CTX
+            
+            # Estimate system prompt and formatting overhead
+            system_prompt_tokens = estimate_tokens(PromptTemplates.SUMMARIZATION_SYSTEM_PROMPT)
+            video_info_tokens = estimate_tokens(f"{video_title or ''} {video_duration or 0}")
+            # Llama-3 prompt formatting overhead (tags, headers, etc.)
+            formatting_overhead = min(150, actual_ctx // 4)  # Adaptive based on context size
+            min_response_tokens = 30  # Minimum tokens for response
+            
+            # Calculate max transcript tokens that can fit
+            reserved_tokens = system_prompt_tokens + video_info_tokens + formatting_overhead + min_response_tokens
+            max_transcript_tokens = max(20, actual_ctx - reserved_tokens - 10)  # 10 token safety margin
+            max_transcript_chars = max_transcript_tokens * 4
+            
+            logger.debug(
+                f"Context calculation: ctx={actual_ctx}, system={system_prompt_tokens}, "
+                f"video_info={video_info_tokens}, formatting={formatting_overhead}, "
+                f"min_response={min_response_tokens}, max_transcript={max_transcript_tokens}"
+            )
+            
+            # Truncate transcript BEFORE formatting if needed
+            if len(transcript_text) > max_transcript_chars:
+                logger.warning(
+                    f"Transcript too large ({len(transcript_text)} chars). "
+                    f"Truncating to {max_transcript_chars} chars to fit within {actual_ctx} token context window..."
+                )
+                transcript_text = transcript_text[:max_transcript_chars]
+                # Try to truncate at sentence boundary
+                last_period = transcript_text.rfind('.')
+                last_exclamation = transcript_text.rfind('!')
+                last_question = transcript_text.rfind('?')
+                last_sentence = max(last_period, last_exclamation, last_question)
+                if last_sentence > max_transcript_chars * 0.8:
+                    transcript_text = transcript_text[:last_sentence + 1]
+            
+            # Now format prompt with truncated transcript
+            user_message = PromptTemplates.format_summarization_prompt(
+                transcript_text=transcript_text,
+                summary_type=summary_type,
+                video_title=video_title,
+                video_duration=video_duration,
+                include_sections=True
+            )
+            
             full_prompt = format_llama_prompt(
                 system_prompt=PromptTemplates.SUMMARIZATION_SYSTEM_PROMPT,
                 user_message=user_message
             )
             
-            # Optimize max_tokens based on summary type for faster generation
-            # Lower max_tokens = faster generation (LLM stops earlier)
+            # Check final prompt size
+            estimated_prompt_tokens = estimate_tokens(full_prompt)
+            
+            # Calculate available tokens for response
+            available_for_response = max(50, actual_ctx - estimated_prompt_tokens - 10)  # 10 token safety margin
+            
+            # If still too large, reduce transcript more aggressively
+            if estimated_prompt_tokens >= actual_ctx - 50:
+                logger.warning(
+                    f"Prompt still too large ({estimated_prompt_tokens} tokens). "
+                    f"Reducing transcript more aggressively..."
+                )
+                # Reduce transcript by 30% and re-format
+                transcript_text = transcript_text[:int(len(transcript_text) * 0.7)]
+                user_message = PromptTemplates.format_summarization_prompt(
+                    transcript_text=transcript_text,
+                    summary_type=summary_type,
+                    video_title=video_title,
+                    video_duration=video_duration,
+                    include_sections=True
+                )
+                full_prompt = format_llama_prompt(
+                    system_prompt=PromptTemplates.SUMMARIZATION_SYSTEM_PROMPT,
+                    user_message=user_message
+                )
+                estimated_prompt_tokens = estimate_tokens(full_prompt)
+                available_for_response = max(50, actual_ctx - estimated_prompt_tokens - 10)
+            
+            # Optimize max_tokens based on summary type and available context
             summary_max_tokens = {
-                "short": min(200, self.max_tokens // 3),      # ~200 tokens for short (faster)
-                "medium": min(500, self.max_tokens // 2),    # ~500 tokens for medium
-                "detailed": self.max_tokens                    # Full tokens for detailed
+                "short": min(200, available_for_response),
+                "medium": min(500, available_for_response),  # Increased from 400 to 500 for better medium summaries
+                "detailed": min(self.max_tokens, available_for_response)
             }
-            actual_max_tokens = summary_max_tokens.get(summary_type, self.max_tokens // 2)
+            actual_max_tokens = summary_max_tokens.get(summary_type, available_for_response)
+            
+            # Final safety check: ensure prompt + response <= context
+            if estimated_prompt_tokens + actual_max_tokens > actual_ctx:
+                actual_max_tokens = max(30, actual_ctx - estimated_prompt_tokens - 5)
+                logger.warning(
+                    f"Final adjustment: max_tokens={actual_max_tokens} "
+                    f"(prompt: {estimated_prompt_tokens}, context: {actual_ctx})"
+                )
+            
+            # Double-check we're not exceeding
+            if estimated_prompt_tokens + actual_max_tokens > actual_ctx:
+                raise RuntimeError(
+                    f"Cannot fit prompt ({estimated_prompt_tokens} tokens) + response ({actual_max_tokens} tokens) "
+                    f"within context window ({actual_ctx} tokens). Context window too small."
+                )
             
             # Adjust temperature slightly for faster convergence
             summary_temperature = {
@@ -148,14 +249,19 @@ class SummarizationEngine:
             return result
             
         except Exception as e:
-            logger.error(f"Summarization failed: {str(e)}")
+            error_msg = str(e)
+            logger.error(f"Summarization failed: {error_msg}")
+            # Return error in result so caller can check before saving
             return {
-                "summary": f"An error occurred while generating the summary: {str(e)}",
+                "summary": "",
                 "summary_type": summary_type,
                 "key_points": [],
                 "key_points_count": 0,
                 "tokens_used": 0,
-                "error": str(e)
+                "tokens_prompt": 0,
+                "tokens_generated": 0,
+                "model": "llama-3-8b-instruct",
+                "error": error_msg
             }
     
     def summarize_by_sections(
@@ -243,32 +349,88 @@ class SummarizationEngine:
         # Split by common bullet point markers
         lines = summary_text.split('\n')
         
+        # Track if we've passed the summary paragraph (usually first paragraph)
+        found_first_bullet = False
+        
         for line in lines:
             line = line.strip()
             if not line:
                 continue
             
-            # Check for bullet points
+            # Check for bullet points (most common format)
             if line.startswith(('-', '•', '*', '·')):
+                found_first_bullet = True
+                # Remove bullet marker and clean
                 point = line[1:].strip()
-                if point:
+                # Remove multiple spaces and clean formatting
+                point = ' '.join(point.split())
+                if point and len(point) > 10:  # Minimum length for meaningful point
                     key_points.append(point)
-            # Check for numbered lists
-            elif line and line[0].isdigit() and (line[1:3] in ('. ', ') ', ': ')):
-                point = line.split('. ', 1)[-1] if '. ' in line else line.split(') ', 1)[-1] if ') ' in line else line.split(': ', 1)[-1]
-                if point:
+            # Check for numbered lists (1. 2. 3. etc.)
+            elif line and line[0].isdigit():
+                # Check for patterns like "1. ", "1) ", "1: "
+                if len(line) > 2 and line[1] in ('.', ')', ':') and line[2] == ' ':
+                    found_first_bullet = True
+                    point = line[2:].strip()
+                    point = ' '.join(point.split())
+                    if point and len(point) > 10:
+                        key_points.append(point)
+            # Check for dash-separated points (sometimes used)
+            elif found_first_bullet and line.startswith('—') or line.startswith('–'):
+                point = line[1:].strip()
+                point = ' '.join(point.split())
+                if point and len(point) > 10:
                     key_points.append(point)
-            # Check for main sentences (capitalized, ends with period)
-            elif line and line[0].isupper() and line.endswith('.'):
-                if len(line) > 20:  # Only longer sentences
-                    key_points.append(line)
         
-        # If no structured points found, split by sentences
-        if not key_points:
-            sentences = summary_text.split('. ')
-            key_points = [s.strip() + '.' for s in sentences if len(s.strip()) > 20][:10]
+        # If no structured points found, try to extract from summary text
+        # Look for sentences after the first paragraph
+        if not key_points or len(key_points) < 3:
+            # Split by double newlines to find paragraphs
+            paragraphs = summary_text.split('\n\n')
+            if len(paragraphs) > 1:
+                # Look in paragraphs after the first one
+                for para in paragraphs[1:]:
+                    # Try to find bullet-like content
+                    para_lines = para.split('\n')
+                    for para_line in para_lines:
+                        para_line = para_line.strip()
+                        if para_line and len(para_line) > 15:
+                            # Check if it looks like a key point (not a full paragraph)
+                            if len(para_line) < 200 and (para_line[0].isupper() or para_line.startswith(('-', '•', '*'))):
+                                if para_line.startswith(('-', '•', '*')):
+                                    point = para_line[1:].strip()
+                                else:
+                                    point = para_line
+                                point = ' '.join(point.split())
+                                if point and len(point) > 10 and point not in key_points:
+                                    key_points.append(point)
         
-        return key_points[:15]  # Limit to 15 key points
+        # Final fallback: if still no key points, extract meaningful sentences
+        if not key_points or len(key_points) < 2:
+            # Split by sentences and take meaningful ones
+            import re
+            sentences = re.split(r'[.!?]+\s+', summary_text)
+            for sentence in sentences:
+                sentence = sentence.strip()
+                # Skip very short sentences and very long ones (likely summary paragraph)
+                if 20 < len(sentence) < 150:
+                    # Check if it's not already in key_points
+                    if not any(sentence[:30] in kp[:50] for kp in key_points):
+                        key_points.append(sentence)
+        
+        # Clean and deduplicate
+        cleaned_points = []
+        seen = set()
+        for point in key_points:
+            # Normalize: lowercase first 30 chars for comparison
+            normalized = point.lower()[:30].strip()
+            if normalized not in seen and len(point.strip()) > 10:
+                seen.add(normalized)
+                cleaned_points.append(point.strip())
+        
+        # For medium summary, ensure we have 5-7 points
+        # Limit based on summary type would be handled by caller, but we ensure quality
+        return cleaned_points[:15]  # Limit to 15 key points max
     
     def _parse_section_summaries(
         self,

@@ -12,11 +12,22 @@ def _validate_youtube_url(url: str) -> bool:
     if not url or not isinstance(url, str):
         return False
 
-    youtube_pattern = re.compile(
-        r'(https?://)?(www\.)?(youtube|youtu|youtube-nocookie)\.(com|be)/'
-        r'(watch\?v=|embed/|v/|.+\?v=)?([^&=%\?]{11})'
-    )
-    return bool(youtube_pattern.match(url.strip()))
+    # Normalize URL - remove query parameters for validation
+    url_clean = url.strip().split('?')[0].split('&')[0]
+    
+    youtube_patterns = [
+        re.compile(r'(https?://)?(www\.)?(youtube|youtu|youtube-nocookie)\.(com|be)/watch\?v=([^&=%\?]{11})'),
+        re.compile(r'(https?://)?(www\.)?(youtube|youtu|youtube-nocookie)\.(com|be)/embed/([^&=%\?]{11})'),
+        re.compile(r'(https?://)?(www\.)?(youtube|youtu|youtube-nocookie)\.(com|be)/v/([^&=%\?]{11})'),
+        re.compile(r'(https?://)?(www\.)?youtu\.be/([^&=%\?]{11})'),
+        re.compile(r'(https?://)?(www\.)?(youtube|youtu|youtube-nocookie)\.(com|be)/shorts/([^&=%\?]{11})'),
+    ]
+    
+    for pattern in youtube_patterns:
+        if pattern.search(url_clean):
+            return True
+    
+    return False
 
 def get_video_info(url: str) -> Dict[str, Any]:
     if not _validate_youtube_url(url):
@@ -28,8 +39,9 @@ def get_video_info(url: str) -> Dict[str, Any]:
             'quiet': True,
             'no_warnings': True,
             'extract_flat': False,
-            'user_agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'user_agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
             'referer': 'https://www.youtube.com/',
+            'extractor_args': {'youtube': {'player_client': ['android', 'web']}},
         }
         
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -84,16 +96,24 @@ def download_audio(url: str, output_dir: Path, filename: Optional[str] = None, m
 
     download_strategies = [
         {
+            'format': 'best',
+            'user_agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+            'extractor_args': {},
+        },
+        {
+            'format': 'worst',
+            'user_agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+            'extractor_args': {},
+        },
+        {
             'format': 'bestaudio/best',
-            'user_agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'user_agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+            'extractor_args': {},
         },
         {
-            'format': 'worstaudio/worst',
-            'user_agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        },
-        {
-            'format': '251/250/249/140',
-            'user_agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            'format': None,  # Auto-select
+            'user_agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+            'extractor_args': {},
         },
     ]
 
@@ -109,21 +129,35 @@ def download_audio(url: str, output_dir: Path, filename: Optional[str] = None, m
                 output_template = str(output_dir / "%(title)s.%(ext)s")
                 
                 ydl_opts = {
-                    'format': strategy['format'],
                     'outtmpl': output_template,
                     'quiet': False,
                     'no_warnings': False,
                     'user_agent': strategy['user_agent'],
                     'referer': 'https://www.youtube.com/',
-                    'postprocessors': [{
-                        'key': 'FFmpegExtractAudio',
-                        'preferredcodec': 'mp3',
-                        'preferredquality': '192',
-                    }],
+                    'extractor_args': strategy.get('extractor_args', {}),
                     'noplaylist': True,
                     'ignoreerrors': False,
+                    'no_check_certificate': False,
+                    'extract_flat': False,
+                    'writesubtitles': False,
+                    'writeautomaticsub': False,
                 }
+                
+                # Only set format if specified
+                if strategy.get('format'):
+                    ydl_opts['format'] = strategy['format']
+                else:
+                    # Default: prefer audio, fallback to video
+                    ydl_opts['format'] = 'bestaudio/best'
+                
+                # Add postprocessor for audio extraction
+                ydl_opts['postprocessors'] = [{
+                    'key': 'FFmpegExtractAudio',
+                    'preferredcodec': 'mp3',
+                    'preferredquality': '192',
+                }]
 
+                # First extract info to check available formats
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                     info = ydl.extract_info(url, download=False)
                     
@@ -138,16 +172,37 @@ def download_audio(url: str, output_dir: Path, filename: Optional[str] = None, m
                         duration,
                         duration / 60 if duration else 0,
                     )
+                    
+                    # Check available formats
+                    formats = info.get('formats', [])
+                    if formats:
+                        # Filter out image-only formats
+                        video_audio_formats = [
+                            f for f in formats 
+                            if f.get('vcodec') != 'none' or f.get('acodec') != 'none'
+                        ]
+                        if not video_audio_formats:
+                            logger.warning("Only images available, trying without format restriction...")
+                            # Try with simplest format
+                            ydl_opts['format'] = 'best'
+                            # Re-extract
+                            info = ydl.extract_info(url, download=False)
+                            formats = info.get('formats', [])
+                            video_audio_formats = [
+                                f for f in formats 
+                                if f.get('vcodec') != 'none' or f.get('acodec') != 'none'
+                            ]
+                            if not video_audio_formats:
+                                raise RuntimeError("Only images available for this video. Cannot extract audio.")
 
                     safe_base = _sanitize_filename(filename or title)
                     output_template = str(output_dir / f"{safe_base}.%(ext)s")
                     
-                    # Fix outtmpl format - yt-dlp expects dict with 'default' key
-                    if isinstance(ydl.params.get("outtmpl"), dict):
-                        ydl.params["outtmpl"]["default"] = output_template
-                    else:
-                        ydl.params["outtmpl"] = {"default": output_template}
-                    
+                    # Update outtmpl
+                    ydl_opts['outtmpl'] = output_template
+                
+                # Now download with updated options
+                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                     ydl.download([url])
                 
                 # If we reach here, download was successful
@@ -200,6 +255,7 @@ def download_audio(url: str, output_dir: Path, filename: Optional[str] = None, m
                     logger.warning("403 Forbidden error (attempt %d/%d, strategy %d/%d). Trying next strategy...", 
                                  attempt + 1, max_retries, strategy_idx + 1, len(download_strategies))
                     if strategy_idx < len(download_strategies) - 1:
+                        time.sleep(1)  # Small delay between strategies
                         continue  # Try next strategy
                     elif attempt < max_retries - 1:
                         wait_time = (attempt + 1) * 2  # Exponential backoff
@@ -208,10 +264,37 @@ def download_audio(url: str, output_dir: Path, filename: Optional[str] = None, m
                         continue  # Retry with first strategy
                     else:
                         raise RuntimeError(f"Download failed after {max_retries} attempts: {error_msg}") from e
+                elif "format is not available" in error_msg.lower() or "Requested format" in error_msg:
+                    logger.warning("Format not available (attempt %d/%d, strategy %d/%d): %s. Trying next strategy...", 
+                                 attempt + 1, max_retries, strategy_idx + 1, len(download_strategies), error_msg)
+                    if strategy_idx < len(download_strategies) - 1:
+                        time.sleep(1)
+                        continue  # Try next strategy
+                    elif attempt < max_retries - 1:
+                        wait_time = (attempt + 1) * 2
+                        logger.info("Waiting %d seconds before retry...", wait_time)
+                        time.sleep(wait_time)
+                        continue
+                    else:
+                        raise RuntimeError(f"Download error: {error_msg}") from e
+                elif "empty" in error_msg.lower() or "fragment not found" in error_msg.lower():
+                    logger.warning("Download incomplete (attempt %d/%d, strategy %d/%d): %s. Trying next strategy...", 
+                                 attempt + 1, max_retries, strategy_idx + 1, len(download_strategies), error_msg)
+                    if strategy_idx < len(download_strategies) - 1:
+                        time.sleep(1)
+                        continue  # Try next strategy
+                    elif attempt < max_retries - 1:
+                        wait_time = (attempt + 1) * 2
+                        logger.info("Waiting %d seconds before retry...", wait_time)
+                        time.sleep(wait_time)
+                        continue
+                    else:
+                        raise RuntimeError(f"Download error: {error_msg}") from e
                 else:
                     logger.warning("Download error (attempt %d/%d, strategy %d/%d): %s", 
                                  attempt + 1, max_retries, strategy_idx + 1, len(download_strategies), error_msg)
                     if strategy_idx < len(download_strategies) - 1:
+                        time.sleep(1)
                         continue  # Try next strategy
                     elif attempt < max_retries - 1:
                         wait_time = (attempt + 1) * 2

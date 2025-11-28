@@ -170,22 +170,58 @@ class QdrantVectorStore:
             except (StopIteration, GeneratorExit, KeyboardInterrupt, SystemExit):
                 # These exceptions should propagate immediately without retry
                 raise
+            except RuntimeError as e:
+                # Handle "generator didn't stop after throw()" error
+                if "generator didn't stop" in str(e):
+                    logger.error(
+                        f"{operation_name} failed with generator error (attempt {attempt}/{self.max_retries}). "
+                        f"This usually indicates a Qdrant server issue. Error: {str(e)}"
+                    )
+                    if attempt < self.max_retries:
+                        delay = self.retry_delay * (2 ** (attempt - 1))
+                        time.sleep(delay)
+                        # Try to reconnect
+                        self._client = None
+                        continue
+                    else:
+                        raise QdrantConnectionError(
+                            f"{operation_name} failed: Qdrant server may have data corruption. "
+                            f"Try restarting Qdrant or recreating the collection."
+                        ) from e
+                raise
             except Exception as e:
                 last_exception = e
-                logger.warning(
-                    f"{operation_name} failed (attempt {attempt}/{self.max_retries}): {str(e)}"
-                )
+                error_str = str(e)
                 
-                if attempt < self.max_retries:
-                    delay = self.retry_delay * (2 ** (attempt - 1))
-                    time.sleep(delay)
-                    # Continue to next retry iteration
-                    continue
+                # Check for Qdrant server errors
+                if "OutputTooSmall" in error_str or "Internal Server Error" in error_str:
+                    logger.error(
+                        f"{operation_name} failed with Qdrant server error (attempt {attempt}/{self.max_retries}): {error_str[:200]}"
+                    )
+                    if attempt < self.max_retries:
+                        delay = self.retry_delay * (2 ** (attempt - 1))
+                        logger.info(f"Retrying in {delay:.1f} seconds...")
+                        time.sleep(delay)
+                        # Try to reconnect
+                        self._client = None
+                        continue
+                    else:
+                        raise QdrantConnectionError(
+                            f"{operation_name} failed: Qdrant server error detected. "
+                            f"This may indicate data corruption. Error: {error_str[:200]}"
+                        ) from e
                 else:
-                    # All retries exhausted, re-raise the last exception
-                    logger.error(f"{operation_name} failed after {self.max_retries} attempts")
-                    if last_exception is not None:
-                        raise last_exception from last_exception
+                    logger.warning(
+                        f"{operation_name} failed (attempt {attempt}/{self.max_retries}): {error_str[:200]}"
+                    )
+                    if attempt < self.max_retries:
+                        delay = self.retry_delay * (2 ** (attempt - 1))
+                        time.sleep(delay)
+                        continue
+                    else:
+                        logger.error(f"{operation_name} failed after {self.max_retries} attempts")
+                        if last_exception is not None:
+                            raise last_exception from last_exception
         
         if last_exception is not None:
             raise last_exception
@@ -318,7 +354,10 @@ class QdrantVectorStore:
             
             if not collection_exists:
                 logger.info(f"Collection '{self.collection_name}' does not exist, creating...")
-                return self.create_collection()
+                created = self.create_collection()
+                if created:
+                    logger.info(f"Collection '{self.collection_name}' created successfully. Ready for indexing.")
+                return created
             
             return True
         except Exception as e:
@@ -558,6 +597,18 @@ class QdrantVectorStore:
                 
                 if isinstance(query_vector, np.ndarray):
                     query_vector = query_vector.tolist()
+                elif isinstance(query_vector, list):
+                    # Ensure it's a flat list of floats
+                    query_vector = [float(x) for x in query_vector]
+                
+                # Validate vector size
+                if len(query_vector) != self.vector_size:
+                    error_msg = (
+                        f"Query vector size mismatch: expected {self.vector_size}, "
+                        f"got {len(query_vector)}"
+                    )
+                    logger.error(error_msg)
+                    raise ValueError(error_msg)
                 
                 search_filter = None
                 if filter_conditions:
@@ -590,13 +641,32 @@ class QdrantVectorStore:
                     except Exception as e:
                         logger.warning(f"Could not check filtered points: {str(e)}")
                 
-                results = client.search(
-                    collection_name=collection_name,
-                    query_vector=query_vector,
-                    limit=limit,
-                    score_threshold=score_threshold,
-                    query_filter=search_filter,
-                )
+                # Ensure query_vector is properly formatted
+                if not isinstance(query_vector, list):
+                    query_vector = list(query_vector)
+                
+                # Double-check vector size before search
+                if len(query_vector) != self.vector_size:
+                    raise ValueError(
+                        f"Vector size mismatch: expected {self.vector_size}, got {len(query_vector)}"
+                    )
+                
+                try:
+                    results = client.search(
+                        collection_name=collection_name,
+                        query_vector=query_vector,
+                        limit=limit,
+                        score_threshold=score_threshold,
+                        query_filter=search_filter,
+                    )
+                except Exception as search_error:
+                    # Log detailed error for debugging
+                    logger.error(
+                        f"Qdrant search error: {str(search_error)}\n"
+                        f"Query vector type: {type(query_vector)}, length: {len(query_vector) if hasattr(query_vector, '__len__') else 'N/A'}\n"
+                        f"Collection: {collection_name}, Limit: {limit}, Threshold: {score_threshold}"
+                    )
+                    raise
                 
                 formatted_results = []
                 for result in results:

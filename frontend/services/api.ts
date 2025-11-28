@@ -14,20 +14,37 @@ api.interceptors.request.use((config) => {
   if (typeof window !== 'undefined') {
     const token = localStorage.getItem('token');
     if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
+      // Ensure headers object exists
+      if (!config.headers) {
+        config.headers = {};
+      }
+      // Set Authorization header with Bearer token
+      config.headers['Authorization'] = `Bearer ${token}`;
+    } else {
+      // Log warning if token is missing for authenticated endpoints
+      if (config.url && !config.url.includes('/auth/login') && !config.url.includes('/auth/signup') && !config.url.includes('/health')) {
+        console.warn('No token found in localStorage for request:', config.url);
+      }
     }
   }
   return config;
+}, (error) => {
+  return Promise.reject(error);
 });
 
-// Handle token expiration
+// Handle token expiration and authentication errors
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
       if (typeof window !== 'undefined') {
+        console.warn('Authentication failed - clearing token and redirecting to login');
         localStorage.removeItem('token');
-        window.location.href = '/auth/login';
+        localStorage.removeItem('user');
+        // Only redirect if not already on login page
+        if (window.location.pathname !== '/auth/login') {
+          window.location.href = '/auth/login';
+        }
       }
     }
     return Promise.reject(error);

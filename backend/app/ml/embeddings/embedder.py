@@ -10,10 +10,22 @@ settings = get_settings()
 
 
 class Embedder:
-    def __init__(self, model_name: str = "all-MiniLM-L6-v2"):
+    def __init__(self, model_name: Optional[str] = None):
         try:
-            logger.info(f"Loading embedding model: {model_name}")
-            self.model = SentenceTransformer(model_name)
+            if model_name is None:
+                model_name = settings.embedding_model
+            
+            # Check for local model first (for deployment)
+            local_model_path = settings.MODELS_DIR / "embeddings" / "paraphrase-multilingual-MiniLM-L12-v2"
+            if local_model_path.exists() and local_model_path.is_dir():
+                logger.info(f"Loading embedding model from local path: {local_model_path}")
+                self.model = SentenceTransformer(str(local_model_path))
+                logger.info("Model loaded from local directory (deployment mode)")
+            else:
+                logger.info(f"Loading embedding model from cache: {model_name}")
+                self.model = SentenceTransformer(model_name)
+                logger.info("Model loaded from HuggingFace cache")
+            
             self.dimension = self.model.get_sentence_embedding_dimension()
             logger.info(f"Model loaded successfully. Embedding dimension: {self.dimension}")
         except Exception as e:
@@ -153,12 +165,18 @@ class Embedder:
 _embedder_instance = None
 
 def get_embedder(model_name: Optional[str] = None) -> Embedder:
-    
     global _embedder_instance
+    
     if _embedder_instance is None:
-        resolved_model = model_name or settings.embedding_model or "sentence-transformers/all-MiniLM-L6-v2"
-        _embedder_instance = Embedder(resolved_model)
+        _embedder_instance = Embedder(model_name)
+    
     return _embedder_instance
+
+def clear_embedder_cache():
+    """Clear the cached embedder instance to force reload"""
+    global _embedder_instance
+    _embedder_instance = None
+    logger.info("Embedder cache cleared")
 
 
 def generate_chunk_embeddings(
@@ -171,11 +189,13 @@ def generate_chunk_embeddings(
 
     embedder = get_embedder(model_name)
     
-    expected_dimension = 384
-    if embedder.get_dimension() != expected_dimension:
+    actual_dimension = embedder.get_dimension()
+    expected_dimension = settings.VECTOR_SIZE
+    
+    if actual_dimension != expected_dimension:
         logger.warning(
             f"Embedding dimension mismatch: expected {expected_dimension}, "
-            f"got {embedder.get_dimension()}"
+            f"got {actual_dimension}. Update VECTOR_SIZE in config."
         )
     
     return embedder.embed_chunks(

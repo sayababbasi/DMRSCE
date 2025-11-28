@@ -3,6 +3,7 @@ import numpy as np
 import time
 from app.db.qdrant_client import QdrantVectorStore
 from app.ml.embeddings.embedder import get_embedder
+from app.ml.utils.query_processor import get_query_processor
 from app.core.utils import get_logger
 from app.core.config import get_settings
 
@@ -19,6 +20,7 @@ class RetrievalService:
     ):
         self.vector_store = QdrantVectorStore(use_memory=settings.QDRANT_USE_MEMORY)
         self.embedder = get_embedder()
+        self.query_processor = get_query_processor()
         self.similarity_threshold = similarity_threshold
         self.default_top_k = default_top_k
         self.max_top_k = max_top_k
@@ -29,6 +31,20 @@ class RetrievalService:
             return np.zeros(self.embedder.get_dimension())
         
         embedding = self.embedder.embed_text(query_text)
+        
+        # Validate embedding dimension
+        expected_dim = self.embedder.get_dimension()
+        if embedding.shape[0] != expected_dim:
+            logger.error(
+                f"Embedding dimension mismatch: expected {expected_dim}, got {embedding.shape[0]}"
+            )
+            # Return zero vector of correct size as fallback
+            return np.zeros(expected_dim)
+        
+        # Ensure it's a 1D array
+        if len(embedding.shape) > 1:
+            embedding = embedding.flatten()
+        
         return embedding
     
     def search(
@@ -40,7 +56,8 @@ class RetrievalService:
         youtube_video_id: Optional[str] = None,
         channel_name: Optional[str] = None,
         min_confidence: Optional[float] = None,
-        user_id: Optional[int] = None
+        user_id: Optional[int] = None,
+        transcript_language: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         start_time = time.time()
         
@@ -52,14 +69,39 @@ class RetrievalService:
             similarity_threshold = self.similarity_threshold
         
         if isinstance(query, str):
-            query_embedding = self.generate_query_embedding(query)
+            processed = self.query_processor.process_query(query, transcript_language=transcript_language)
+            processed_query = processed["processed_query"]
+            
+            if processed["translation_used"]:
+                logger.info(
+                    f"Query translated: '{query[:50]}...' -> '{processed_query[:50]}...' "
+                    f"({processed['query_language']} -> {processed['transcript_language']})"
+                )
+            
+            query_embedding = self.generate_query_embedding(processed_query)
             logger.debug(f"Generated query embedding: shape={query_embedding.shape}, norm={np.linalg.norm(query_embedding):.4f}")
         elif isinstance(query, np.ndarray):
             query_embedding = query
+            # Ensure it's 1D and correct size
+            if len(query_embedding.shape) > 1:
+                query_embedding = query_embedding.flatten()
         elif isinstance(query, list):
-            query_embedding = np.array(query)
+            query_embedding = np.array(query, dtype=np.float32)
+            # Ensure it's 1D
+            if len(query_embedding.shape) > 1:
+                query_embedding = query_embedding.flatten()
         else:
             raise ValueError(f"Unsupported query type: {type(query)}")
+        
+        # Validate embedding dimension matches vector store
+        expected_dim = self.vector_store.vector_size
+        if query_embedding.shape[0] != expected_dim:
+            error_msg = (
+                f"Query embedding dimension mismatch: expected {expected_dim}, "
+                f"got {query_embedding.shape[0]}. Query: {query[:50] if isinstance(query, str) else 'vector'}"
+            )
+            logger.error(error_msg)
+            raise ValueError(error_msg)
         
         filter_conditions = {}
         if youtube_video_id is not None and youtube_video_id != "string" and youtube_video_id.strip():
@@ -96,12 +138,27 @@ class RetrievalService:
             logger.info(f"Qdrant returned {len(raw_results)} raw results")
             
             results = self._format_results(raw_results, min_confidence)
+            
+            # Apply strict similarity threshold filtering
+            if score_threshold is not None and score_threshold > 0:
+                initial_count = len(results)
+                results = [
+                    r for r in results 
+                    if r.get("similarity_score", 0.0) >= score_threshold
+                ]
+                if initial_count > len(results):
+                    logger.info(
+                        f"Filtered {initial_count - len(results)} results below threshold {score_threshold}. "
+                        f"Keeping {len(results)} results above threshold."
+                    )
+            
             results = results[:top_k]
             
             search_time = time.time() - start_time
             logger.info(
                 f"Search completed: {len(results)} results in {search_time:.3f}s "
-                f"(query_length={len(query) if isinstance(query, str) else 'vector'})"
+                f"(query_length={len(query) if isinstance(query, str) else 'vector'}, "
+                f"threshold={score_threshold})"
             )
             
             return results

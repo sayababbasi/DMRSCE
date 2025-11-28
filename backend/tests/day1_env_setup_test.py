@@ -48,7 +48,7 @@ def check_models():
     models_to_check = {
         "Whisper ASR": models_dir / "whisper" / "whisper-small",
         "TTS (Coqui)": models_dir / "tts" / "en_vctk",
-        "Embeddings": models_dir / "embeddings" / "all-MiniLM-L6-v2"
+        "Embeddings": models_dir / "embeddings" / "paraphrase-multilingual-MiniLM-L12-v2"
     }
     
     all_models_found = True

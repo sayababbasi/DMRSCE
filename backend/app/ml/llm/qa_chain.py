@@ -281,18 +281,29 @@ class QAChain:
                 continue
             seen_timestamps.add(timestamp_key)
             
-            # Format timestamp
-            start_min = int(start_time // 60)
+            # Format timestamp with hours (HH:MM:SS)
+            start_hours = int(start_time // 3600)
+            start_min = int((start_time % 3600) // 60)
             start_sec = int(start_time % 60)
-            end_min = int(end_time // 60)
+            end_hours = int(end_time // 3600)
+            end_min = int((end_time % 3600) // 60)
             end_sec = int(end_time % 60)
             
+            if start_hours > 0 or end_hours > 0:
+                timestamp = f"{start_hours:02d}:{start_min:02d}:{start_sec:02d} - {end_hours:02d}:{end_min:02d}:{end_sec:02d}"
+            else:
+                timestamp = f"{start_min:02d}:{start_sec:02d} - {end_min:02d}:{end_sec:02d}"
+            
+            chunk_text = chunk.get("text", "").strip()
+            text_preview = chunk_text[:200] + "..." if len(chunk_text) > 200 else chunk_text
+            
             source = {
-                "timestamp": f"{start_min:02d}:{start_sec:02d} - {end_min:02d}:{end_sec:02d}",
+                "timestamp": timestamp,
                 "start_time": start_time,
                 "end_time": end_time,
                 "similarity_score": chunk.get("similarity_score", 0.0),
-                "text_preview": chunk.get("text", "")[:100] + "..." if len(chunk.get("text", "")) > 100 else chunk.get("text", "")
+                "text_preview": text_preview,
+                "text": chunk_text  # Full text for better display
             }
             
             if video_info:

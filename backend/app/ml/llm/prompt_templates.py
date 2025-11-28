@@ -9,11 +9,15 @@ Your task is to provide accurate, well-structured answers using only the informa
 
 Guidelines:
 - Answer based ONLY on the provided context from the video transcript
-- If the context doesn't contain enough information, say so clearly
-- Include specific timestamps when referencing parts of the video
-- Be concise but comprehensive
-- Use clear, natural language
+- ALWAYS provide a positive, informative answer if ANY relevant information exists in the context
+- Extract and explain ALL relevant information from the context, even if it's brief
+- If the context mentions a topic (even briefly), explain what was said about it
+- Include specific timestamps when referencing parts of the video (format: HH:MM:SS)
+- Be concise but comprehensive - provide complete information from the context
+- Use clear, natural language as an expert would explain
 - Cite sources with video title and timestamps
+- Do not say "no information" if the context contains ANY mention of the topic
+- If context is limited, still provide what information is available
 - Do not make up information or hallucinate facts"""
 
     SUMMARIZATION_SYSTEM_PROMPT = """You are an expert AI assistant that creates comprehensive summaries of YouTube video transcripts.
@@ -64,12 +68,18 @@ Guidelines:
             end_time = chunk.get("end_time", 0.0)
             similarity = chunk.get("similarity_score", 0.0)
             
-            # Format timestamp
-            start_min = int(start_time // 60)
+            # Format timestamp with hours (HH:MM:SS)
+            start_hours = int(start_time // 3600)
+            start_min = int((start_time % 3600) // 60)
             start_sec = int(start_time % 60)
-            end_min = int(end_time // 60)
+            end_hours = int(end_time // 3600)
+            end_min = int((end_time % 3600) // 60)
             end_sec = int(end_time % 60)
-            timestamp = f"{start_min:02d}:{start_sec:02d} - {end_min:02d}:{end_sec:02d}"
+            
+            if start_hours > 0 or end_hours > 0:
+                timestamp = f"{start_hours:02d}:{start_min:02d}:{start_sec:02d} - {end_hours:02d}:{end_min:02d}:{end_sec:02d}"
+            else:
+                timestamp = f"{start_min:02d}:{start_sec:02d} - {end_min:02d}:{end_sec:02d}"
             
             context_parts.append(
                 f"[Excerpt {i}] (Timestamp: {timestamp}, Relevance: {similarity:.2f})\n"
@@ -85,7 +95,14 @@ Question: {question}
 
 {context_text}
 
-Please provide a clear, accurate answer based on the context. Include relevant timestamps when referencing specific parts of the video."""
+IMPORTANT INSTRUCTIONS:
+- Extract ALL relevant information from the context, even if it's brief or mentioned in passing
+- If the context mentions the topic (even just the name), explain what was said about it
+- Provide a complete, informative answer using ALL available information from the context
+- Do NOT say "no information" or "not mentioned" if the context contains ANY reference to the topic
+- Include relevant timestamps in HH:MM:SS format when referencing specific parts
+- Be an expert explaining the topic based on what was said in the video
+- If information is limited, still provide what is available in the context"""
         
         return user_message
     
@@ -100,9 +117,9 @@ Please provide a clear, accurate answer based on the context. Include relevant t
 
         # Summary length instructions
         length_instructions = {
-            "short": "Create a brief summary (2-3 key points, ~100 words)",
-            "medium": "Create a comprehensive summary (5-7 key points, ~300 words)",
-            "detailed": "Create a detailed summary (10+ key points with explanations, ~500 words)"
+            "short": "Create a brief summary with a concise paragraph overview followed by 2-3 key points (~150 words total).",
+            "medium": "Create a comprehensive summary with a detailed overview paragraph (100-150 words) followed by 5-7 key points (~350-400 words total). Make sure the summary paragraph is substantial and covers the main topics, then provide clear, distinct key points.",
+            "detailed": "Create a detailed summary with a comprehensive overview followed by 10+ key points with explanations (~500 words total)."
         }
         
         length_instruction = length_instructions.get(summary_type, length_instructions["medium"])
@@ -117,7 +134,7 @@ Please provide a clear, accurate answer based on the context. Include relevant t
             seconds = int(video_duration % 60)
             prompt_parts.append(f"Video Duration: {minutes}m {seconds}s")
         
-        prompt_parts.append(f"\n{length_instruction}.")
+        prompt_parts.append(f"\n{length_instruction}")
         
         if include_sections:
             prompt_parts.append("If the video has clear sections or topics, organize the summary by sections.")
@@ -125,10 +142,23 @@ Please provide a clear, accurate answer based on the context. Include relevant t
         prompt_parts.append("\nVideo Transcript:\n")
         prompt_parts.append(transcript_text)
         
-        prompt_parts.append("\n\nPlease create a well-structured summary that includes:")
-        prompt_parts.append("- Main topics and themes")
-        prompt_parts.append("- Key points and important information")
-        prompt_parts.append("- Important timestamps for key sections (if available)")
+        prompt_parts.append("\n\nIMPORTANT: Create a well-structured summary following this exact format:")
+        prompt_parts.append("1. SUMMARY PARAGRAPH: Write a comprehensive overview paragraph (3-5 sentences) that summarizes the main content, topics, and purpose of the video.")
+        prompt_parts.append("2. KEY POINTS: After the summary paragraph, add a blank line, then list key points using bullet points (use '-' or '*' or '•').")
+        prompt_parts.append("3. Each key point should be a complete sentence or phrase that highlights important information from the video.")
+        
+        if summary_type == "medium":
+            prompt_parts.append("4. For medium summary, ensure you provide 5-7 distinct key points that are different from the summary paragraph content.")
+            prompt_parts.append("5. The total output should be approximately 350-400 words with a substantial summary paragraph and clear key points.")
+        
+        prompt_parts.append("\nExample format:")
+        prompt_parts.append("---")
+        prompt_parts.append("[Summary paragraph here - 3-5 sentences covering main topics]")
+        prompt_parts.append("")
+        prompt_parts.append("- Key point 1")
+        prompt_parts.append("- Key point 2")
+        prompt_parts.append("- Key point 3")
+        prompt_parts.append("---")
         
         if summary_type == "detailed":
             prompt_parts.append("- Detailed explanations of concepts")
