@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Youtube, Search, MessageSquare, FileCheck, Clock, ExternalLink } from 'lucide-react';
+import { Youtube, Search, MessageSquare, FileCheck, Clock, ExternalLink, FileText } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
@@ -13,6 +13,7 @@ import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { SummaryModal } from './SummaryModal';
 import { SummaryTypeModal } from './SummaryTypeModal';
+import { TranscriptModal } from './TranscriptModal';
 
 interface YouTubeVideo {
   id: number;
@@ -57,7 +58,15 @@ export const YouTubeList: React.FC = () => {
     videoId: null,
     summaryType: undefined,
   });
-  const [summarizing, setSummarizing] = useState<string | null>(null); // Track which video is being summarized
+  const [summarizing, setSummarizing] = useState<string | null>(null);
+  const [transcriptModal, setTranscriptModal] = useState<{
+    isOpen: boolean;
+    videoId: string | null;
+    videoTitle?: string;
+  }>({
+    isOpen: false,
+    videoId: null,
+  });
   const abortControllerRef = useRef<AbortController | null>(null);
   const summaryCacheRef = useRef<Map<string, boolean>>(new Map());
   const { setChatContext, user } = useApp();
@@ -101,6 +110,15 @@ export const YouTubeList: React.FC = () => {
   const handleChat = (videoId: string) => {
     setChatContext({ videoId });
     router.push(`/dashboard/chat?video=${videoId}`);
+  };
+
+  const handleTranscribe = (videoId: string) => {
+    const video = videos.find(v => v.video_id === videoId);
+    setTranscriptModal({
+      isOpen: true,
+      videoId,
+      videoTitle: video?.title,
+    });
   };
 
   const calculateEstimatedTime = (durationSeconds?: number, summaryType: 'short' | 'medium' | 'detailed' = 'medium'): number => {
@@ -397,6 +415,15 @@ export const YouTubeList: React.FC = () => {
                       <FileCheck className="w-4 h-4 mr-1" />
                       {summarizing === video.video_id ? 'Generating...' : 'Summarize'}
                     </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleTranscribe(video.video_id)}
+                      title="View transcript"
+                    >
+                      <FileText className="w-4 h-4 mr-1" />
+                      Transcribe
+                    </Button>
                     <a
                       href={`https://www.youtube.com/watch?v=${video.video_id}`}
                       target="_blank"
@@ -431,6 +458,12 @@ export const YouTubeList: React.FC = () => {
         videoDuration={summaryModal.videoDuration}
         estimatedTime={summaryModal.videoId ? calculateEstimatedTime(summaryModal.videoDuration, summaryModal.summaryType || 'medium') : 120}
         summaryType={summaryModal.summaryType}
+      />
+      <TranscriptModal
+        isOpen={transcriptModal.isOpen}
+        onClose={() => setTranscriptModal({ isOpen: false, videoId: null })}
+        videoId={transcriptModal.videoId || ''}
+        videoTitle={transcriptModal.videoTitle}
       />
     </Card>
   );

@@ -27,12 +27,18 @@ export const Sidebar = () => {
   const pathname = usePathname();
   const { sidebarOpen, setSidebarOpen, user, setAuthenticated, setUser } = useApp();
 
-  const handleLogout = () => {
-    authService.logout();
-    setAuthenticated(false);
-    setUser(null);
-    toast.success('Logged out successfully');
-    router.push('/auth/login');
+  const handleLogout = async () => {
+    try {
+      await authService.logout();
+      setAuthenticated(false);
+      setUser(null);
+      toast.success('Logged out successfully');
+      router.push('/auth/login');
+    } catch (error) {
+      setAuthenticated(false);
+      setUser(null);
+      router.push('/auth/login');
+    }
   };
 
   const activeItem = menuItems.find(item => pathname === item.path)?.id || null;

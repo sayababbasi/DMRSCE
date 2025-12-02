@@ -81,19 +81,22 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="flex flex-col h-[calc(100vh-120px)] w-full">
-      {/* Header with Heading */}
-      <div className="mb-4 lg:mb-6 flex-shrink-0">
-        <h1 className="text-3xl lg:text-4xl font-bold text-gray-900 mb-2 bg-gradient-to-r from-primary-600 to-secondary-600 bg-clip-text text-transparent">
-          AI Chat Engine
-        </h1>
-        <div className="flex items-center gap-3 mt-4">
+    <div className="flex flex-col h-screen w-full bg-gray-50">
+      {/* Compact Header */}
+      <div className="px-4 pt-4 pb-2 flex-shrink-0">
+        <div className="flex items-center justify-between mb-2">
+          <h1 className="text-2xl lg:text-3xl font-bold text-gray-900 bg-gradient-to-r from-primary-600 to-secondary-600 bg-clip-text text-transparent">
+            AI Chat Engine
+          </h1>
+        </div>
+        {/* Resource Info - Compact */}
+        <div className="flex items-center gap-3">
           {loading ? (
             <Loader2 className="w-5 h-5 animate-spin text-primary-600" />
           ) : (
             <>
               {resourceInfo?.thumbnail_url && (
-                <div className="w-10 h-10 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0">
+                <div className="w-8 h-8 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0">
                   <img
                     src={resourceInfo.thumbnail_url}
                     alt="Thumbnail"
@@ -102,8 +105,8 @@ export default function ChatPage() {
                 </div>
               )}
               {resourceInfo?.type === 'pdf' && !resourceInfo.thumbnail_url && (
-                <div className="w-10 h-10 rounded-lg bg-primary-100 flex items-center justify-center flex-shrink-0">
-                  <FileText className="w-5 h-5 text-primary-600" />
+                <div className="w-8 h-8 rounded-lg bg-primary-100 flex items-center justify-center flex-shrink-0">
+                  <FileText className="w-4 h-4 text-primary-600" />
                 </div>
               )}
               <div className="flex-1 min-w-0">
@@ -114,13 +117,13 @@ export default function ChatPage() {
                     <FileText className="w-4 h-4 text-primary-600 flex-shrink-0" />
                   ) : null}
                   {resourceInfo?.title ? (
-                    <p className="text-base lg:text-lg text-gray-600 truncate">
+                    <p className="text-sm lg:text-base text-gray-700 truncate font-medium">
                       {resourceInfo.title}
                     </p>
                   ) : null}
                 </div>
                 {resourceInfo?.subtitle && (
-                  <p className="text-sm text-gray-500 truncate mt-1">
+                  <p className="text-xs text-gray-500 truncate mt-0.5">
                     {resourceInfo.subtitle}
                   </p>
                 )}
@@ -130,8 +133,8 @@ export default function ChatPage() {
         </div>
       </div>
 
-      {/* Full Screen Chat Interface - No page scroll, only chat box scrolls */}
-      <div className="flex-1 overflow-hidden min-h-0">
+      {/* Full Screen Chat Interface - Takes remaining space */}
+      <div className="flex-1 overflow-hidden min-h-0 px-4 pb-4">
         <ChatInterface />
       </div>
     </div>

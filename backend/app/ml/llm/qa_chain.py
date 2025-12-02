@@ -210,7 +210,14 @@ class QAChain:
             # Format for Llama-3
             system_prompt = PromptTemplates.YOUTUBE_QA_SYSTEM_PROMPT
             if preferred_language and isinstance(preferred_language, str) and preferred_language.strip():
-                system_prompt = system_prompt + f"\nAlways answer in {preferred_language.strip()} language/script."  # noqa: E501
+                lang_name = preferred_language.strip()
+                # Add strong language instruction with specific guidance
+                if lang_name == "Roman Urdu":
+                    system_prompt = system_prompt + f"\n\nCRITICAL LANGUAGE REQUIREMENT: You MUST answer in Roman Urdu (English script with Urdu words). Use English alphabet but Urdu vocabulary and grammar. Examples: 'Is video mein bataya gaya hai', 'kan' (ear), 'aankh' (eye). Do NOT use Urdu script (Arabic/Persian characters). Do NOT mix Hindi words."  # noqa: E501
+                elif lang_name == "Urdu":
+                    system_prompt = system_prompt + f"\n\nCRITICAL LANGUAGE REQUIREMENT: You MUST answer in Urdu language using Urdu script (Arabic/Persian characters). Use proper Urdu words: 'کان' (ear), 'آنکھ' (eye). Do NOT mix Hindi words or Roman Urdu. Use Urdu script and vocabulary only."  # noqa: E501
+                else:
+                    system_prompt = system_prompt + f"\n\nCRITICAL LANGUAGE REQUIREMENT: You MUST answer in {lang_name} language. If the question is in {lang_name}, respond in {lang_name}. Do NOT mix languages. Use {lang_name} script and vocabulary."  # noqa: E501
             full_prompt = format_llama_prompt(
                 system_prompt=system_prompt,
                 user_message=user_message

@@ -2,11 +2,12 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Send, Loader2, FileText, Youtube, Sparkles, ChevronUp, Volume2 } from 'lucide-react';
+import { Send, Loader2, FileText, Youtube, Sparkles, ChevronUp } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { useApp, ChatMessage } from '@/contexts/AppContext';
 import { chatAPI, pdfAPI, youtubeAPI } from '@/services/api';
 import { VoiceRecorder } from '@/components/voice/VoiceRecorder';
+import { VoicePlayer } from '@/components/voice/VoicePlayer';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 
@@ -34,19 +35,22 @@ export const ChatInterface = () => {
     scrollToBottom();
   }, [messages]);
 
-  // Track previous context to detect changes
   const prevContextRef = useRef<{ videoId?: string; pdfId?: number } | null>(null);
 
-  // Load chat history when context changes - video shows video context, PDF shows PDF context
   useEffect(() => {
-    // Clear messages immediately when context changes
     const currentVideoId = currentChatContext?.videoId;
     const currentPdfId = currentChatContext?.pdfId;
     const prevVideoId = prevContextRef.current?.videoId;
     const prevPdfId = prevContextRef.current?.pdfId;
 
-    // If context changed (different video/PDF), clear messages first
     if (currentVideoId !== prevVideoId || currentPdfId !== prevPdfId) {
+      // Stop all audio when context changes
+      const audioElements = document.querySelectorAll('audio');
+      audioElements.forEach((audio) => {
+        audio.pause();
+        audio.currentTime = 0;
+      });
+      
       setMessages([]);
       setHistoryOffset(0);
       setHasMoreMessages(false);
@@ -54,15 +58,12 @@ export const ChatInterface = () => {
     }
 
     if (currentChatContext?.videoId) {
-      // Load YouTube video chat history for THIS specific video
       loadChatHistory();
     } else if (currentChatContext?.pdfId) {
-      // For PDF, clear messages as PDF history API doesn't exist yet
       setMessages([]);
       setHistoryOffset(0);
       setHasMoreMessages(false);
     } else {
-      // Clear messages if no context
       setMessages([]);
       setHistoryOffset(0);
       setHasMoreMessages(false);
@@ -74,28 +75,21 @@ export const ChatInterface = () => {
 
     setLoadingHistory(true);
     try {
-      // Load last 10 messages by default (limit=10, offset=0 for latest)
       const limit = 10;
       const response = await youtubeAPI.getQAHistory(undefined, currentChatContext.videoId, limit, offset);
       const history = response.data.history || [];
       const totalCount = response.data.total_count || 0;
       
-      // Only load messages if history exists
       if (history.length > 0 && totalCount > 0) {
-        // Convert history to ChatMessage format
-        // IMPORTANT: Create pairs of [question, answer] for each history item
         const chatMessages: ChatMessage[] = [];
         
-        // Process each history item and create question-answer pairs
         for (const item of history) {
-          // Question comes FIRST
           chatMessages.push({
             id: `user-${item.id}`,
             role: 'user' as const,
             content: item.question,
             timestamp: new Date(item.created_at),
           });
-          // Answer comes AFTER question
           chatMessages.push({
             id: `assistant-${item.id}`,
             role: 'assistant' as const,
@@ -105,31 +99,22 @@ export const ChatInterface = () => {
           });
         }
 
-        // Reverse messages so newest appears at bottom (API returns DESC order)
-        // After reversal: [assistant-N, user-N, assistant-N-1, user-N-1, ...]
-        // But we want: [user-N, assistant-N, user-N-1, assistant-N-1, ...]
-        // So we need to reverse in pairs
         const reversedMessages: ChatMessage[] = [];
         for (let i = chatMessages.length - 2; i >= 0; i -= 2) {
-          // Add question first, then answer
-          reversedMessages.push(chatMessages[i]);     // question
-          reversedMessages.push(chatMessages[i + 1]);  // answer
+          reversedMessages.push(chatMessages[i]);
+          reversedMessages.push(chatMessages[i + 1]);
         }
 
         if (append) {
-          // Prepend older messages for pagination
           setMessages(prev => [...reversedMessages, ...prev]);
         } else {
-          // Replace with latest 10 messages (newest at bottom)
           setMessages(reversedMessages);
         }
 
-        // Check if there are more messages (pagination)
         const currentLoaded = offset + history.length;
         setHasMoreMessages(currentLoaded < totalCount);
         setHistoryOffset(currentLoaded);
       } else {
-        // No history exists - clear messages
         if (!append) {
           setMessages([]);
         }
@@ -158,10 +143,8 @@ export const ChatInterface = () => {
   const handleSend = async () => {
     const trimmedInput = input.trim();
     
-    // Validation
     if (!trimmedInput || isLoading) return;
     
-    // Check if context is available
     if (!currentChatContext) {
       toast.error('Please select a video or PDF to ask questions about');
       return;
@@ -192,24 +175,32 @@ export const ChatInterface = () => {
         response = await chatAPI.send(trimmedInput, ctx);
       }
 
-      const responseText = response.data.answer || response.data.response || 'No response generated';
+      const responseText = response.data.answer || response.data.response;
       
-      if (!responseText || responseText.trim() === '') {
-        throw new Error('Empty response received from server');
+      let finalMessage = 'No response generated';
+      if (response.data?.data_not_found) {
+        finalMessage = responseText || 'No relevant data found. Please try rephrasing your question or check if the video has been processed and indexed.';
+      } else if (responseText && responseText.trim() !== '') {
+        finalMessage = responseText;
+      } else {
+        finalMessage = 'No response generated. Please try again.';
       }
       
       const assistantMessage: ChatMessage = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: responseText,
+        content: finalMessage,
         timestamp: new Date(),
         sources: response.data.sources || [],
       };
 
       addMessage(assistantMessage);
-      setLastResponse(responseText);
+      setLastResponse(finalMessage);
       
-      // Reload history to include the new Q&A
+      if (response.data?.data_not_found) {
+        toast.info('No relevant data found for your question');
+      }
+      
       if (currentChatContext?.videoId) {
         setTimeout(() => {
           loadChatHistory(0, false);
@@ -218,7 +209,6 @@ export const ChatInterface = () => {
     } catch (error: any) {
       console.error('QA Error:', error);
       
-      // More specific error messages
       let errorMessage = 'Failed to get response';
       if (error.response?.status === 404) {
         errorMessage = 'Video or PDF not found. Please try again.';
@@ -254,9 +244,9 @@ export const ChatInterface = () => {
   };
 
   return (
-      <div className="flex flex-col h-full bg-white rounded-2xl shadow-xl border border-gray-200 overflow-hidden">
+      <div className="flex flex-col h-full bg-white rounded-lg shadow-lg border border-gray-200 overflow-hidden">
       {/* Messages Area - Scrollable inside chat box only */}
-      <div className="flex-1 overflow-y-auto p-6 space-y-4 relative min-h-0">
+      <div className="flex-1 overflow-y-auto p-4 space-y-4 relative min-h-0">
         {/* Load More Button */}
         {hasMoreMessages && (
           <div className="sticky top-0 z-10 flex justify-center mb-4">
@@ -347,7 +337,7 @@ export const ChatInterface = () => {
                           ) : (
                             <Youtube className="inline w-3 h-3 mr-1" />
                           )}
-                          <span className="font-medium">{source.reference || source.timestamp}</span>
+                          <span className="font-medium">{source.reference || (source as any).timestamp || ''}</span>
                           {source.text && (
                             <div className="ml-4 mt-0.5 text-xs opacity-70 italic">
                               "{source.text}"
@@ -361,27 +351,10 @@ export const ChatInterface = () => {
                     <p className="text-xs opacity-70">
                       {format(message.timestamp, 'hh:mm a')}
                     </p>
-                    {/* Speaker button for assistant messages */}
                     {message.role === 'assistant' && (
-                      <button
-                        onClick={() => {
-                          // Use browser's text-to-speech API
-                          if ('speechSynthesis' in window) {
-                            const utterance = new SpeechSynthesisUtterance(message.content);
-                            utterance.lang = 'en-US';
-                            utterance.rate = 1;
-                            utterance.pitch = 1;
-                            utterance.volume = 1;
-                            window.speechSynthesis.speak(utterance);
-                          } else {
-                            toast.error('Text-to-speech not supported in your browser');
-                          }
-                        }}
-                        className="ml-2 p-1.5 rounded-full hover:bg-gray-200 transition-colors"
-                        title="Read aloud"
-                      >
-                        <Volume2 className="w-4 h-4 text-gray-600" />
-                      </button>
+                      <div className="ml-2">
+                        <VoicePlayer text={message.content} />
+                      </div>
                     )}
                   </div>
                 </div>
@@ -399,8 +372,8 @@ export const ChatInterface = () => {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Input Area */}
-      <div className="border-t border-gray-200 p-4 bg-gray-50">
+      {/* Input Area - Fixed at bottom */}
+      <div className="border-t border-gray-200 p-3 bg-gray-50 flex-shrink-0">
         {!currentChatContext && (
           <div className="mb-2 p-2 bg-yellow-50 border border-yellow-200 rounded-lg">
             <p className="text-xs text-yellow-700">
@@ -408,7 +381,7 @@ export const ChatInterface = () => {
             </p>
           </div>
         )}
-        <div className="flex items-end gap-2 mb-2">
+        <div className="flex items-end gap-2">
           <div className="flex-1 relative">
             <textarea
               ref={inputRef}

@@ -15,20 +15,69 @@ from app.ml.youtube.text_cleaner import clean_text
 logger = get_logger()
 settings = get_settings()
 
-if not torch.cuda.is_available():
-    import multiprocessing
-    cpu_count = multiprocessing.cpu_count()
-    num_threads = cpu_count
-    torch.set_num_threads(num_threads)
-    torch.set_num_interop_threads(num_threads)
-    torch.backends.mkldnn.enabled = True
-    logger.info(f"CPU optimization: Using {num_threads} threads for PyTorch")
-_model_lock = threading.Lock()
+# Thread configuration will be set lazily when needed, not at import time
+# This avoids blocking during module import
+def _configure_pytorch_threads():
+    """Configure PyTorch threads - called lazily when needed"""
+    logger.info("_configure_pytorch_threads() called")
+    try:
+        logger.info("Checking CUDA availability...")
+        if not torch.cuda.is_available():
+            logger.info("CUDA not available, configuring CPU threads...")
+            import multiprocessing
+            logger.info("Getting CPU count...")
+            try:
+                # Use os.cpu_count() as fallback if multiprocessing hangs
+                cpu_count = multiprocessing.cpu_count()
+            except Exception as mp_error:
+                logger.warning(f"multiprocessing.cpu_count() failed: {mp_error}, using os.cpu_count()")
+                cpu_count = os.cpu_count() or 4  # Default to 4 if both fail
+            logger.info(f"CPU count: {cpu_count}")
+            # Use 6 threads for better performance
+            num_threads = min(cpu_count, 6)
+            logger.info(f"Setting PyTorch threads to {num_threads}...")
+            torch.set_num_threads(num_threads)
+            logger.info("PyTorch num_threads set")
+            
+            # set_num_interop_threads can hang on Windows, so skip it entirely on Windows
+            # It's not critical for functionality - num_threads is the main setting
+            import sys
+            if sys.platform != "win32":
+                try:
+                    torch.set_num_interop_threads(num_threads)
+                    logger.info("PyTorch num_interop_threads set")
+                except Exception as interop_error:
+                    logger.warning(f"Could not set num_interop_threads: {interop_error}")
+            else:
+                logger.info("Skipping num_interop_threads on Windows (known to cause hangs)")
+            
+            # MKL-DNN can also cause issues, so make it optional
+            try:
+                torch.backends.mkldnn.enabled = True  # Enable MKL-DNN for better CPU performance
+                logger.info("MKL-DNN enabled")
+            except Exception as mkldnn_error:
+                logger.warning(f"Could not enable MKL-DNN: {mkldnn_error}")
+                torch.backends.mkldnn.enabled = False
+            # Set OMP threads to match PyTorch threads
+            os.environ['OMP_NUM_THREADS'] = str(num_threads)
+            os.environ['MKL_NUM_THREADS'] = str(num_threads)
+            logger.info(f"CPU optimization: Using {num_threads} threads for PyTorch (CPU count: {cpu_count})")
+        else:
+            logger.info("CUDA available, skipping CPU thread configuration")
+    except Exception as e:
+        # If thread setting fails, continue without it
+        logger.warning(f"Could not set PyTorch thread count: {e}", exc_info=True)
+    logger.info("_configure_pytorch_threads() completed")
+_model_lock = threading.RLock()  # Use RLock to support timeout
 _whisper_model: Optional[Any] = None
 _model_loaded = False
+_loading_in_progress = False
 
 
 def _get_device() -> str:
+    # Configure threads on first use
+    _configure_pytorch_threads()
+    
     device = settings.WHISPER_DEVICE.lower()
     
     if device in ("auto", "cuda") and torch.cuda.is_available():
@@ -71,21 +120,57 @@ def _clean_whisper_cache(model_size: str):
 
 def _load_whisper_model() -> Any:
 
-    global _whisper_model, _model_loaded
+    global _whisper_model, _model_loaded, _loading_in_progress
     
+    logger.info("_load_whisper_model called - checking if model already loaded")
     # Double-check locking pattern for thread safety
     if _model_loaded and _whisper_model is not None:
+        logger.info("Model already loaded, returning existing model")
         return _whisper_model
     
-    with _model_lock:
+    logger.info("Acquiring model lock...")
+    # Use timeout to prevent indefinite blocking
+    lock_acquired = _model_lock.acquire(timeout=60)
+    if not lock_acquired:
+        logger.error("Failed to acquire model lock within 60 seconds - possible deadlock")
+        raise RuntimeError("Failed to acquire model lock - transcription may be stuck")
+    
+    try:
+        logger.info("Model lock acquired")
         # Check again after acquiring lock
         if _model_loaded and _whisper_model is not None:
+            logger.info("Model loaded by another thread while waiting for lock, returning existing model")
             return _whisper_model
         
+        # Check if loading is already in progress
+        if _loading_in_progress:
+            logger.warning("Model loading already in progress, waiting...")
+            import time
+            for i in range(120):  # Wait up to 60 seconds
+                time.sleep(0.5)
+                if _model_loaded and _whisper_model is not None:
+                    logger.info("Model loaded by another thread, returning existing model")
+                    return _whisper_model
+                if not _loading_in_progress:
+                    break
+            if not _model_loaded:
+                logger.error("Model loading timeout or failed")
+                raise RuntimeError("Model loading timeout - another thread may have failed")
+        
+        _loading_in_progress = True
+        
+        logger.info("Starting model loading process...")
         model_size = settings.WHISPER_MODEL_SIZE
         model_path = settings.whisper_model_path
+        logger.info(f"Model size: {model_size}, Model path: {model_path}")
+        
+        logger.info("Getting device...")
         device = _get_device()
+        logger.info(f"Device determined: {device}")
+        
+        logger.info("Cleaning whisper cache...")
         _clean_whisper_cache(model_size)
+        logger.info("Cache cleaning completed")
 
         model_file_path = None
         download_root = None
@@ -151,13 +236,20 @@ def _load_whisper_model() -> Any:
             
             if model_file_path:
                 try:
+                    logger.info(f"Loading model from file: {model_file_path}")
                     load_kwargs = {"device": device}
                     
                     if device == "cpu":
+                        logger.info("Enabling MKL-DNN for CPU")
                         torch.backends.mkldnn.enabled = True
                     
+                    logger.info(f"Calling whisper.load_model() with file: {model_file_path}, device: {device}")
+                    logger.info("This may take a few moments...")
                     _whisper_model = whisper.load_model(model_file_path, **load_kwargs)
+                    logger.info("whisper.load_model() completed successfully")
+                    logger.info("Model loaded from file, setting to eval mode...")
                     _whisper_model.eval()
+                    logger.info("Disabling gradients for all parameters...")
                     for param in _whisper_model.parameters():
                         param.requires_grad = False
                     
@@ -201,17 +293,22 @@ def _load_whisper_model() -> Any:
                 logger.info(f"Model size: ~{size_mb}MB for '{model_size}' model")
                 
                 try:
+                    logger.info("Preparing to download/load model from internet...")
                     load_kwargs = {
                         "device": device,
                         "download_root": download_root,
                     }
                     
+                    logger.info(f"Calling whisper.load_model() with size={model_size}, device={device}...")
+                    logger.info("This may take several minutes if downloading for the first time...")
                     _whisper_model = whisper.load_model(
                         model_size,
                         **load_kwargs
                     )
-                    
+                    logger.info("whisper.load_model() completed successfully")
+                    logger.info("Model downloaded/loaded, setting to eval mode...")
                     _whisper_model.eval()
+                    logger.info("Disabling gradients for all parameters...")
                     for param in _whisper_model.parameters():
                         param.requires_grad = False
                     
@@ -235,6 +332,7 @@ def _load_whisper_model() -> Any:
                         raise
             
             _model_loaded = True
+            _loading_in_progress = False
             logger.info("Whisper model loaded successfully")
             if device == "cuda" and torch.cuda.is_available():
                 memory_mb = torch.cuda.memory_allocated() / (1024 * 1024)
@@ -243,9 +341,13 @@ def _load_whisper_model() -> Any:
             return _whisper_model
             
         except Exception as e:
-            logger.error(f"Failed to load Whisper model: {str(e)}")
+            _loading_in_progress = False
             _model_loaded = False
+            logger.error(f"Failed to load Whisper model: {str(e)}", exc_info=True)
             raise RuntimeError(f"Whisper model loading failed: {str(e)}") from e
+    finally:
+        _model_lock.release()
+        logger.info("Model lock released")
 
 
 def _extract_word_timestamps(segment: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -580,8 +682,12 @@ def _transcribe_chunk(
         if device == "cpu":
             transcribe_kwargs["fp16"] = False
         
+        logger.info(f"Starting transcription for chunk {chunk_index + 1}/{total_chunks}...")
+        logger.info(f"Transcription kwargs: {transcribe_kwargs}")
         with torch.no_grad():
+            logger.info("Calling model.transcribe() for chunk...")
             result = model.transcribe(audio_chunk, **transcribe_kwargs)
+            logger.info(f"model.transcribe() completed for chunk {chunk_index + 1}, got {len(result.get('segments', []))} segments")
         
         if "segments" in result:
             for seg in result["segments"]:
@@ -616,19 +722,40 @@ def transcribe(
     
     logger.info(f"Starting transcription for: {audio_path.name}")
     
-    model = _load_whisper_model()
+    # Configure threads BEFORE loading model to ensure proper thread settings
+    logger.info("Configuring PyTorch threads...")
+    try:
+        _configure_pytorch_threads()
+        logger.info("PyTorch threads configured successfully")
+    except Exception as e:
+        logger.error(f"Error configuring PyTorch threads: {e}", exc_info=True)
+        # Continue anyway - thread config is not critical
+        logger.warning("Continuing without thread configuration...")
+    
+    logger.info("Loading Whisper model...")
+    try:
+        model = _load_whisper_model()
+        logger.info("Whisper model loaded successfully")
+    except Exception as e:
+        logger.error(f"Failed to load Whisper model: {str(e)}", exc_info=True)
+        raise
     
     if enable_chunking is None:
         enable_chunking = settings.WHISPER_ENABLE_CHUNKING
     
     try:
+        logger.info("Getting audio file info...")
         audio_info = get_audio_info(audio_path)
         metadata_duration = audio_info.duration
+        logger.info(f"Audio metadata duration: {metadata_duration}s")
 
-        logger.info("Loading audio file to determine actual duration...")
+        logger.info(f"Loading audio file: {audio_path}")
+        logger.info("Calling whisper.load_audio()...")
         audio_array = whisper.load_audio(str(audio_path))
+        logger.info(f"whisper.load_audio() completed, array length: {len(audio_array)}")
         sample_rate = 16000
         actual_duration = len(audio_array) / sample_rate
+        logger.info(f"Actual audio duration: {actual_duration:.2f}s")
         
         if actual_duration > 0:
             if metadata_duration and abs(actual_duration - metadata_duration) > 1.0:
@@ -757,15 +884,22 @@ def transcribe(
                 transcribe_kwargs["fp16"] = False
             
             if 'audio_array' in locals():
-
+                logger.info("Starting transcription with loaded audio array...")
+                logger.info(f"Audio array length: {len(audio_array)}, Transcription kwargs: {transcribe_kwargs}")
                 with torch.no_grad():
+                    logger.info("Calling model.transcribe() with audio array...")
                     result = model.transcribe(audio_array, **transcribe_kwargs)
+                    logger.info(f"model.transcribe() completed, got {len(result.get('segments', []))} segments")
                 # Clean up audio array
                 del audio_array
             else:
                 # Load from file (shouldn't happen, but safety fallback)
+                logger.info("Starting transcription with audio file path (fallback)...")
+                logger.info(f"Audio path: {audio_path}, Transcription kwargs: {transcribe_kwargs}")
                 with torch.no_grad():
+                    logger.info("Calling model.transcribe() with file path...")
                     result = model.transcribe(str(audio_path), **transcribe_kwargs)
+                    logger.info(f"model.transcribe() completed, got {len(result.get('segments', []))} segments")
             
             # Structure and return output
             structured_output = _structure_transcription_output(result, audio_path, video_metadata=video_metadata)

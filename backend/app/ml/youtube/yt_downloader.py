@@ -41,7 +41,7 @@ def get_video_info(url: str) -> Dict[str, Any]:
             'extract_flat': False,
             'user_agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
             'referer': 'https://www.youtube.com/',
-            'extractor_args': {'youtube': {'player_client': ['android', 'web']}},
+            'extractor_args': {'youtube': {'player_client': ['android']}},  # Use android client to avoid JS runtime warnings
         }
         
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -134,7 +134,7 @@ def download_audio(url: str, output_dir: Path, filename: Optional[str] = None, m
                     'no_warnings': False,
                     'user_agent': strategy['user_agent'],
                     'referer': 'https://www.youtube.com/',
-                    'extractor_args': strategy.get('extractor_args', {}),
+                    'extractor_args': {'youtube': {'player_client': ['android']}},  # Use android client to avoid JS runtime warnings
                     'noplaylist': True,
                     'ignoreerrors': False,
                     'no_check_certificate': False,

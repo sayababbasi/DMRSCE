@@ -1,17 +1,19 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { authService } from '@/services/auth';
+import { useApp } from '@/contexts/AppContext';
 import toast from 'react-hot-toast';
 import { Sparkles } from 'lucide-react';
 
 export default function SignupPage() {
   const router = useRouter();
+  const { isAuthenticated, initializeAuth } = useApp();
   const [formData, setFormData] = useState({ 
     username: '', 
     email: '', 
@@ -20,6 +22,20 @@ export default function SignupPage() {
   });
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [isChecking, setIsChecking] = useState(true);
+
+  useEffect(() => {
+    initializeAuth();
+    const checkAuth = () => {
+      const token = authService.getToken();
+      if (token && isAuthenticated) {
+        router.replace('/dashboard');
+      } else {
+        setIsChecking(false);
+      }
+    };
+    checkAuth();
+  }, [router, isAuthenticated, initializeAuth]);
 
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
@@ -63,6 +79,14 @@ export default function SignupPage() {
       setIsLoading(false);
     }
   };
+
+  if (isChecking) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary-50 via-white to-secondary-50">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary-50 via-white to-secondary-50 p-4">

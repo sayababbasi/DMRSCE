@@ -6,6 +6,7 @@ import { motion } from 'framer-motion';
 import { FileText, Youtube, Loader2, Download, CheckCircle2, Clock } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { VoicePlayer } from '@/components/voice/VoicePlayer';
 import { pdfAPI, youtubeAPI } from '@/services/api';
 import toast from 'react-hot-toast';
 
@@ -37,6 +38,13 @@ export const SummaryView = () => {
     const videoId = searchParams.get('video');
     const summaryTypeParam = (searchParams.get('type') as 'short' | 'medium' | 'detailed' | null) || 'medium';
     
+    // Stop all audio when summary changes
+    const audioElements = document.querySelectorAll('audio');
+    audioElements.forEach((audio) => {
+      audio.pause();
+      audio.currentTime = 0;
+    });
+    
     if (pdfId) {
       setType('pdf');
       setId(pdfId);
@@ -48,6 +56,17 @@ export const SummaryView = () => {
       loadVideoSummary(videoId, summaryTypeParam);
     }
   }, [searchParams]);
+
+  // Cleanup audio when component unmounts
+  useEffect(() => {
+    return () => {
+      const audioElements = document.querySelectorAll('audio');
+      audioElements.forEach((audio) => {
+        audio.pause();
+        audio.currentTime = 0;
+      });
+    };
+  }, []);
 
   const loadPDFSummary = async (pdfId: number) => {
     setLoading(true);
@@ -582,7 +601,7 @@ export const SummaryView = () => {
 
   return (
     <Card>
-      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           {type === 'pdf' ? (
             <FileText className="w-6 h-6 text-primary-600" />
@@ -601,14 +620,20 @@ export const SummaryView = () => {
             </p>
           </div>
         </div>
-        <Button
-          variant="outline"
-          onClick={handleDownload}
-          disabled={!summaryData}
-        >
-          <Download className="w-4 h-4" />
-          <span>Download</span>
-        </Button>
+        <div className="flex items-center gap-2">
+          {summaryData.summary && (
+            <VoicePlayer text={summaryData.summary} />
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleDownload}
+            disabled={!summaryData}
+          >
+            <Download className="w-4 h-4" />
+            <span>Download</span>
+          </Button>
+        </div>
       </div>
 
       <div className="space-y-6">

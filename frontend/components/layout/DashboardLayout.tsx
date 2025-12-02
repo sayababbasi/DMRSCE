@@ -17,20 +17,19 @@ export default function DashboardLayout({
   useEffect(() => {
     const checkAuth = () => {
       const token = authService.getToken();
-      const user = authService.getUser();
       
-      if (!token || !user) {
+      if (!token) {
         router.push('/auth/login');
         return;
       }
       
       setAuthenticated(true);
-      setUser(user);
+      // User will be fetched from API if needed
     };
 
     initializeAuth();
     checkAuth();
-  }, [router, setAuthenticated, setUser, initializeAuth]);
+  }, [router, setAuthenticated, initializeAuth]);
 
   if (!isAuthenticated) {
     return (

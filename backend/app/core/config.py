@@ -31,7 +31,7 @@ class Settings:
     
     jwt_secret_key: str = os.getenv(
         "JWT_SECRET_KEY",
-        "your-secret-key-change-in-production-use-env-variable"
+        "local-dev-secret-key-change-in-production"
     )
     jwt_algorithm: str = os.getenv("JWT_ALGORITHM", "HS256")
     jwt_access_token_expire_minutes: int = int(
@@ -79,7 +79,8 @@ class Settings:
     WHISPER_BEST_OF = int(os.getenv("WHISPER_BEST_OF", "1"))  
     WHISPER_TEMPERATURE = float(os.getenv("WHISPER_TEMPERATURE", "0.0"))  
     WHISPER_COMPRESSION_RATIO_THRESHOLD = float(os.getenv("WHISPER_COMPRESSION_RATIO_THRESHOLD", "2.4"))  
-    WHISPER_LOGPROB_THRESHOLD = float(os.getenv("WHISPER_LOGPROB_THRESHOLD", "-1.0"))  
+    WHISPER_LOGPROB_THRESHOLD = float(os.getenv("WHISPER_LOGPROB_THRESHOLD", "-1.0"))
+    WHISPER_TRANSCRIPTION_TIMEOUT = int(os.getenv("WHISPER_TRANSCRIPTION_TIMEOUT", "1800"))  # 30 minutes timeout  
     
     # LLM Settings
     LLM_MODEL_TYPE = os.getenv("LLM_MODEL_TYPE", "llama").lower() 

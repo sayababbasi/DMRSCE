@@ -9,39 +9,62 @@ const api = axios.create({
   },
 });
 
-// Add token to requests
+// Helper function to get cookie value
+const getCookie = (name: string): string | null => {
+  if (typeof window === 'undefined') return null;
+  const nameEQ = name + '=';
+  const ca = document.cookie.split(';');
+  for (let i = 0; i < ca.length; i++) {
+    let c = ca[i];
+    while (c.charAt(0) === ' ') c = c.substring(1, c.length);
+    if (c.indexOf(nameEQ) === 0) return c.substring(nameEQ.length, c.length);
+  }
+  return null;
+};
+
 api.interceptors.request.use((config) => {
-  if (typeof window !== 'undefined') {
-    const token = localStorage.getItem('token');
-    if (token) {
-      // Ensure headers object exists
-      if (!config.headers) {
-        config.headers = {};
-      }
-      // Set Authorization header with Bearer token
-      config.headers['Authorization'] = `Bearer ${token}`;
-    } else {
-      // Log warning if token is missing for authenticated endpoints
-      if (config.url && !config.url.includes('/auth/login') && !config.url.includes('/auth/signup') && !config.url.includes('/health')) {
-        console.warn('No token found in localStorage for request:', config.url);
-      }
+  // Ensure headers object exists
+  if (!config.headers) {
+    config.headers = {} as any;
+  }
+  
+  // Read token from cookies and add to Authorization header
+  const token = getCookie('access_token');
+  if (token && token.trim()) {
+    // Set Authorization header - use multiple methods to ensure it's set
+    config.headers['Authorization'] = `Bearer ${token}`;
+    config.headers['authorization'] = `Bearer ${token}`; // lowercase fallback
+    if (config.headers.set) {
+      config.headers.set('Authorization', `Bearer ${token}`);
+    }
+    console.log('[API Request] Token added to Authorization header for:', config.url);
+    console.log('[API Request] Full headers:', JSON.stringify(config.headers, null, 2));
+  } else {
+    console.warn('[API Request] No token found in cookies for request:', config.url);
+    console.warn('[API Request] All cookies:', document.cookie);
+    // Don't send request without token for protected routes (except auth routes)
+    if (config.url && !config.url.includes('/auth/login') && !config.url.includes('/auth/signup') && !config.url.includes('/health')) {
+      console.error('[API Request] Missing token for protected route:', config.url);
     }
   }
   return config;
 }, (error) => {
   return Promise.reject(error);
 });
+// Helper function to delete cookie
+const deleteCookie = (name: string): void => {
+  if (typeof window === 'undefined') return;
+  document.cookie = `${name}=;expires=Thu, 01 Jan 1970 00:00:00 UTC;path=/;`;
+};
 
-// Handle token expiration and authentication errors
 api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
       if (typeof window !== 'undefined') {
-        console.warn('Authentication failed - clearing token and redirecting to login');
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        // Only redirect if not already on login page
+        console.warn('Authentication failed - clearing cookies and redirecting to login');
+        deleteCookie('access_token');
+        deleteCookie('token');
         if (window.location.pathname !== '/auth/login') {
           window.location.href = '/auth/login';
         }
@@ -51,15 +74,14 @@ api.interceptors.response.use(
   }
 );
 
-// Auth APIs
 export const authAPI = {
   login: (username: string, password: string) =>
     api.post('/api/auth/login', { username, password }),
   signup: (username: string, email: string, password: string) =>
     api.post('/api/auth/signup', { username, email, password }),
+  logout: () => api.post('/api/auth/logout'),
 };
 
-// PDF APIs
 export const pdfAPI = {
   upload: (file: File, onProgress?: (progress: number) => void) => {
     const formData = new FormData();
@@ -84,7 +106,6 @@ export const pdfAPI = {
   get: (pdfId: number) => api.get(`/api/pdf/${pdfId}`),
 };
 
-// YouTube APIs
 export const youtubeAPI = {
   process: (url: string, force?: boolean) =>
     api.post('/api/youtube/process', { url, force: force || false }),
@@ -95,7 +116,6 @@ export const youtubeAPI = {
       include_sources: includeSources ?? true,
       save_history: saveHistory ?? true,
       use_llm: true
-      // user_id will be auto-detected from token
     }),
   summarize: (
     videoId: string,
@@ -108,7 +128,6 @@ export const youtubeAPI = {
       save_history: options?.saveHistory ?? true,
       use_sections: options?.useSections ?? false,
       force: options?.force ?? false
-      // user_id will be auto-detected from token
     }, { signal: options?.signal }),
   getVideo: (videoId: string) => api.get(`/api/youtube/video/youtube/${videoId}`),
   list: () => api.get('/api/youtube/videos'),
@@ -135,9 +154,10 @@ export const youtubeAPI = {
     api.get('/api/youtube/summarize/history', { 
       params: { user_id: userId, youtube_video_id: videoId } 
     }),
+  getTranscript: (videoId: string) =>
+    api.get(`/api/youtube/transcript/${videoId}`),
 };
 
-// Chat APIs
 export const chatAPI = {
   send: (message: string, context?: { pdf_id?: number; video_id?: string }) =>
     api.post('/api/chat', { message, ...context }),
@@ -145,7 +165,6 @@ export const chatAPI = {
   clear: () => api.post('/api/chat/clear'),
 };
 
-// Speech APIs
 export const speechAPI = {
   transcribe: (audioFile: File) => {
     const formData = new FormData();
@@ -154,11 +173,16 @@ export const speechAPI = {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
   },
-  synthesize: (text: string, voice?: string) =>
-    api.post('/api/speech/synthesize', { text, voice: voice || 'default' }),
+  synthesize: (text: string, voice?: string, language?: string, speakerIdx?: number) =>
+    api.post('/api/speech/synthesize', { 
+      text, 
+      voice: voice || 'default', 
+      language: language || 'en',
+      speaker_idx: speakerIdx !== undefined ? speakerIdx : undefined
+    }),
+  getSpeakers: () => api.get('/api/speech/speakers'),
 };
 
-// Health check
 export const healthCheck = () => api.get('/health');
 
 export default api;

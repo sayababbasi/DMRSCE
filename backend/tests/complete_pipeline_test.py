@@ -39,7 +39,6 @@ from app.ml.youtube.vector_storage import VectorStorageService
 from app.ml.youtube.retrieval_service import RetrievalService
 from app.core.utils import get_logger
 from app.core.config import get_settings
-import os
 
 logger = get_logger()
 settings = get_settings()

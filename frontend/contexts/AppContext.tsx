@@ -48,15 +48,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [activeTab, setActiveTab] = useState<'pdf' | 'youtube' | 'chat' | 'summary'>('chat');
 
-  // Initialize auth from localStorage
+  // Initialize auth from cookies
   const initializeAuth = useCallback(() => {
     if (typeof window !== 'undefined') {
       const token = authService.getToken();
-      const storedUser = authService.getUser();
       
-      if (token && storedUser) {
-        setUser(storedUser);
+      if (token) {
         setAuthenticated(true);
+        // User can be fetched from API if needed
+      } else {
+        setAuthenticated(false);
+        setUser(null);
       }
     }
   }, []);
@@ -108,13 +110,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const handleSetUser = useCallback((newUser: User | null) => {
     setUser(newUser);
-    if (typeof window !== 'undefined') {
-      if (newUser) {
-        localStorage.setItem('user', JSON.stringify(newUser));
-      } else {
-        localStorage.removeItem('user');
-      }
-    }
+    // User stored in state only, not in localStorage (cookies only for auth)
   }, []);
 
   const value: AppContextType = {

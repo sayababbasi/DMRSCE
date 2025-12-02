@@ -34,6 +34,13 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
         setElapsedTime((prev) => prev + 1);
       }, 1000);
     } else {
+      // Stop all audio when modal closes
+      const audioElements = document.querySelectorAll('audio');
+      audioElements.forEach((audio) => {
+        audio.pause();
+        audio.currentTime = 0;
+      });
+      
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
         intervalRef.current = null;
@@ -42,6 +49,13 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
     }
 
     return () => {
+      // Stop all audio on cleanup
+      const audioElements = document.querySelectorAll('audio');
+      audioElements.forEach((audio) => {
+        audio.pause();
+        audio.currentTime = 0;
+      });
+      
       if (intervalRef.current) {
         clearInterval(intervalRef.current);
         intervalRef.current = null;

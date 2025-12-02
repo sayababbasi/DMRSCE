@@ -15,21 +15,47 @@ class Embedder:
             if model_name is None:
                 model_name = settings.embedding_model
             
+            # Clean up memory before loading model
+            logger.info("Cleaning up memory before loading embedding model...")
+            gc.collect()
+            
             # Check for local model first (for deployment)
             local_model_path = settings.MODELS_DIR / "embeddings" / "paraphrase-multilingual-MiniLM-L12-v2"
             if local_model_path.exists() and local_model_path.is_dir():
                 logger.info(f"Loading embedding model from local path: {local_model_path}")
-                self.model = SentenceTransformer(str(local_model_path))
-                logger.info("Model loaded from local directory (deployment mode)")
+                # Use device='cpu' and low_memory options for memory efficiency
+                try:
+                    self.model = SentenceTransformer(
+                        str(local_model_path),
+                        device='cpu',
+                        model_kwargs={'low_cpu_mem_usage': True}
+                    )
+                    logger.info("Model loaded from local directory (deployment mode)")
+                except Exception as e1:
+                    logger.warning(f"Failed with low_memory option: {e1}, trying without...")
+                    # Fallback: try without low_memory option
+                    self.model = SentenceTransformer(str(local_model_path), device='cpu')
+                    logger.info("Model loaded from local directory (fallback mode)")
             else:
                 logger.info(f"Loading embedding model from cache: {model_name}")
-                self.model = SentenceTransformer(model_name)
-                logger.info("Model loaded from HuggingFace cache")
+                try:
+                    self.model = SentenceTransformer(
+                        model_name,
+                        device='cpu',
+                        model_kwargs={'low_cpu_mem_usage': True}
+                    )
+                    logger.info("Model loaded from HuggingFace cache")
+                except Exception as e1:
+                    logger.warning(f"Failed with low_memory option: {e1}, trying without...")
+                    self.model = SentenceTransformer(model_name, device='cpu')
+                    logger.info("Model loaded from HuggingFace cache (fallback mode)")
             
             self.dimension = self.model.get_sentence_embedding_dimension()
             logger.info(f"Model loaded successfully. Embedding dimension: {self.dimension}")
         except Exception as e:
-            logger.error(f"Failed to load embedding model: {str(e)}")
+            logger.error(f"Failed to load embedding model: {str(e)}", exc_info=True)
+            # Clean up on error
+            gc.collect()
             raise
     
     def embed_text(self, text: str) -> np.ndarray:

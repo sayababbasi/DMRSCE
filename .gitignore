@@ -52,6 +52,9 @@ env/prod.env
 # Models and data
 models/
 data/
+
+datasets/*
+
 *.cache/
 **/.cache/
 
@@ -80,3 +83,11 @@ coverage/
 *.pid
 *.seed
 tmp/
+
+# Uploads and TTS files
+backend/uploads/
+uploads/
+*.wav
+*.mp3
+*.webm
+*.ogg

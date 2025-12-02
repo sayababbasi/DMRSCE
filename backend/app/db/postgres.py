@@ -12,7 +12,8 @@ engine = create_engine(
     pool_size=20,
     max_overflow=40,
     pool_recycle=3600, 
-    pool_timeout=30,  
+    pool_timeout=30,
+    connect_args={"connect_timeout": 5},  # Fail fast if DB is unavailable
     echo=False
 )
 

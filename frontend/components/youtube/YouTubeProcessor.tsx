@@ -64,9 +64,21 @@ export const YouTubeProcessor: React.FC<YouTubeProcessorProps> = ({ onProcessSuc
     try {
       const response = await youtubeAPI.process(url, false);
       
+      // Check if video was already processed (from_cache = true)
+      const isAlreadyProcessed = response.data?.from_cache === true;
+      
       setVideoInfo(response.data);
       setStatus('success');
-      toast.success('Video processed successfully!');
+      
+      // Show appropriate message based on whether video was already processed
+      if (isAlreadyProcessed) {
+        toast.success('This video is already processed and ready to use!', {
+          duration: 4000,
+          icon: '✅',
+        });
+      } else {
+        toast.success('Video processed successfully!');
+      }
       
       if (onProcessSuccess) onProcessSuccess();
       
@@ -75,15 +87,30 @@ export const YouTubeProcessor: React.FC<YouTubeProcessorProps> = ({ onProcessSuc
         setChatContext({ videoId: response.data.youtube_video_id });
       }
       
-      // Reset after 3 seconds
+      // Reset after 4 seconds if already processed (give user more time to read message)
+      // Reset after 3 seconds for new processing
       setTimeout(() => {
         setStatus('idle');
         setUrl('');
         setVideoInfo(null);
-      }, 3000);
+      }, isAlreadyProcessed ? 4000 : 3000);
     } catch (error: any) {
       setStatus('error');
-      toast.error(error.response?.data?.detail || 'Failed to process video');
+      
+      // Check for specific error messages
+      const errorMessage = error.response?.data?.detail || 'Failed to process video';
+      
+      // Handle duplicate/already processed errors more gracefully
+      if (error.response?.status === 409 || 
+          errorMessage.toLowerCase().includes('already') ||
+          errorMessage.toLowerCase().includes('duplicate')) {
+        toast.error('This video is already processed. You can use it directly!', {
+          duration: 5000,
+        });
+        setStatus('idle');
+      } else {
+        toast.error(errorMessage);
+      }
     } finally {
       setProcessing(false);
     }
@@ -147,18 +174,45 @@ export const YouTubeProcessor: React.FC<YouTubeProcessorProps> = ({ onProcessSuc
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="p-4 bg-green-50 rounded-lg border border-green-200"
+            className={`p-4 rounded-lg border ${
+              videoInfo.from_cache
+                ? 'bg-blue-50 border-blue-200'
+                : 'bg-green-50 border-green-200'
+            }`}
           >
             <div className="flex items-start gap-3">
-              <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
+              <CheckCircle 
+                className={`w-5 h-5 flex-shrink-0 mt-0.5 ${
+                  videoInfo.from_cache ? 'text-blue-600' : 'text-green-600'
+                }`} 
+              />
               <div className="flex-1">
-                <p className="font-medium text-green-900 mb-1">Video processed!</p>
-                {videoInfo.title && (
-                  <p className="text-sm text-green-700 mb-2">{videoInfo.title}</p>
+                <p className={`font-medium mb-1 ${
+                  videoInfo.from_cache ? 'text-blue-900' : 'text-green-900'
+                }`}>
+                  {videoInfo.from_cache 
+                    ? 'Video Already Processed!' 
+                    : 'Video processed!'}
+                </p>
+                {videoInfo.message && (
+                  <p className={`text-sm mb-2 ${
+                    videoInfo.from_cache ? 'text-blue-700' : 'text-green-700'
+                  }`}>
+                    {videoInfo.message}
+                  </p>
                 )}
-                {videoInfo.total_chunks && (
-                  <p className="text-xs text-green-600">
-                    {videoInfo.total_chunks} transcript chunks indexed
+                {videoInfo.title && (
+                  <p className={`text-sm mb-2 ${
+                    videoInfo.from_cache ? 'text-blue-700' : 'text-green-700'
+                  }`}>
+                    {videoInfo.title}
+                  </p>
+                )}
+                {(videoInfo.total_chunks || videoInfo.chunking?.chunks_count) && (
+                  <p className={`text-xs ${
+                    videoInfo.from_cache ? 'text-blue-600' : 'text-green-600'
+                  }`}>
+                    {(videoInfo.chunking?.chunks_count || videoInfo.total_chunks) || 0} transcript chunks indexed
                   </p>
                 )}
               </div>

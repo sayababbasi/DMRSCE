@@ -12,11 +12,10 @@ export default function Home() {
   useEffect(() => {
     const checkAuth = () => {
       const token = authService.getToken();
-      const user = authService.getUser();
       
-      if (token && user) {
+      if (token) {
         setAuthenticated(true);
-        setUser(user);
+        // User will be fetched from API if needed
         router.push('/dashboard');
       } else {
         router.push('/auth/login');
@@ -24,7 +23,7 @@ export default function Home() {
     };
 
     checkAuth();
-  }, [router, setAuthenticated, setUser]);
+  }, [router, setAuthenticated]);
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary-50 via-white to-secondary-50">

@@ -193,11 +193,32 @@ class QdrantVectorStore:
                 last_exception = e
                 error_str = str(e)
                 
-                # Check for Qdrant server errors
-                if "OutputTooSmall" in error_str or "Internal Server Error" in error_str:
+                # Check for Qdrant server errors (corruption indicators)
+                is_corruption_error = (
+                    "OutputTooSmall" in error_str or 
+                    "Internal Server Error" in error_str or
+                    "panicked" in error_str.lower() or
+                    "task.*panicked" in error_str.lower()
+                )
+                
+                if is_corruption_error:
                     logger.error(
-                        f"{operation_name} failed with Qdrant server error (attempt {attempt}/{self.max_retries}): {error_str[:200]}"
+                        f"{operation_name} failed with Qdrant corruption error (attempt {attempt}/{self.max_retries}): {error_str[:200]}"
                     )
+                    
+                    # If this is the first attempt, try to fix collection corruption
+                    if attempt == 1:
+                        try:
+                            logger.warning("Attempting to fix collection corruption...")
+                            self._fix_collection_corruption()
+                            # Wait a bit for collection to stabilize
+                            time.sleep(1.0)
+                            # Reconnect
+                            self._client = None
+                            continue
+                        except Exception as fix_error:
+                            logger.error(f"Failed to fix collection corruption: {str(fix_error)}")
+                    
                     if attempt < self.max_retries:
                         delay = self.retry_delay * (2 ** (attempt - 1))
                         logger.info(f"Retrying in {delay:.1f} seconds...")
@@ -207,8 +228,9 @@ class QdrantVectorStore:
                         continue
                     else:
                         raise QdrantConnectionError(
-                            f"{operation_name} failed: Qdrant server error detected. "
-                            f"This may indicate data corruption. Error: {error_str[:200]}"
+                            f"{operation_name} failed: Qdrant collection corruption detected. "
+                            f"Please use the script: python -m backend.scripts.reindex_youtube_video to rebuild the collection. "
+                            f"Error: {error_str[:200]}"
                         ) from e
                 else:
                     logger.warning(
@@ -226,6 +248,125 @@ class QdrantVectorStore:
         if last_exception is not None:
             raise last_exception
         raise RuntimeError(f"{operation_name} failed: unexpected error")
+    
+    def _fix_collection_corruption(self) -> bool:
+        """
+        Attempt to fix collection corruption by recreating it.
+        This will DELETE all data in the collection!
+        
+        Returns:
+            True if collection was recreated, False otherwise
+        """
+        try:
+            logger.warning(f"Attempting to fix corrupted collection: {self.collection_name}")
+            client = self._get_client()
+            
+            # Check if collection exists
+            collections = client.get_collections()
+            collection_exists = any(
+                col.name == self.collection_name 
+                for col in collections.collections
+            )
+            
+            if collection_exists:
+                try:
+                    logger.warning(f"Deleting corrupted collection: {self.collection_name}")
+                    client.delete_collection(self.collection_name)
+                    time.sleep(1.0)
+                except Exception as del_err:
+                    logger.warning(f"Could not delete collection: {del_err}")
+            
+            # Recreate collection
+            logger.info(f"Recreating collection: {self.collection_name}")
+            self.create_collection(recreate=False)
+            logger.info(f"Collection {self.collection_name} recreated successfully")
+            return True
+            
+        except Exception as e:
+            logger.error(f"Failed to fix collection corruption: {str(e)}")
+            return False
+    
+    def check_collection_health(self) -> Dict[str, Any]:
+        """
+        Check collection health and detect corruption.
+        
+        Returns:
+            Dictionary with health status and corruption detection
+        """
+        try:
+            client = self._get_client()
+            
+            # Check if collection exists
+            collections = client.get_collections()
+            collection_exists = any(
+                col.name == self.collection_name 
+                for col in collections.collections
+            )
+            
+            if not collection_exists:
+                return {
+                    "healthy": False,
+                    "exists": False,
+                    "corruption_detected": False,
+                    "error": "Collection does not exist"
+                }
+            
+            # Try to get collection info (this will fail if corrupted)
+            try:
+                collection_info = client.get_collection(self.collection_name)
+                points_count = collection_info.points_count
+                
+                # Try a simple operation to detect corruption
+                # Try to scroll a small number of points
+                try:
+                    scroll_result = client.scroll(
+                        collection_name=self.collection_name,
+                        limit=1,
+                        with_payload=False,
+                        with_vectors=False
+                    )
+                    corruption_detected = False
+                except Exception as scroll_error:
+                    error_str = str(scroll_error)
+                    corruption_detected = (
+                        "OutputTooSmall" in error_str or
+                        "panicked" in error_str.lower() or
+                        "task.*panicked" in error_str.lower()
+                    )
+                    if corruption_detected:
+                        logger.error(f"Collection corruption detected: {error_str[:200]}")
+                
+                return {
+                    "healthy": not corruption_detected,
+                    "exists": True,
+                    "corruption_detected": corruption_detected,
+                    "points_count": points_count,
+                    "status": collection_info.status.value if hasattr(collection_info.status, 'value') else str(collection_info.status)
+                }
+                
+            except Exception as info_error:
+                error_str = str(info_error)
+                corruption_detected = (
+                    "OutputTooSmall" in error_str or
+                    "panicked" in error_str.lower() or
+                    "task.*panicked" in error_str.lower()
+                )
+                
+                return {
+                    "healthy": False,
+                    "exists": True,
+                    "corruption_detected": corruption_detected,
+                    "error": error_str[:200]
+                }
+                
+        except Exception as e:
+            logger.error(f"Health check failed: {str(e)}")
+            return {
+                "healthy": False,
+                "exists": False,
+                "corruption_detected": False,
+                "error": str(e)
+            }
     
     def health_check(self) -> Dict[str, Any]:
         """
@@ -660,9 +801,28 @@ class QdrantVectorStore:
                         query_filter=search_filter,
                     )
                 except Exception as search_error:
+                    error_str = str(search_error)
+                    
+                    # Check for corruption errors
+                    is_corruption = (
+                        "OutputTooSmall" in error_str or
+                        "panicked" in error_str.lower() or
+                        "task.*panicked" in error_str.lower()
+                    )
+                    
+                    if is_corruption:
+                        logger.error(
+                            f"Qdrant collection corruption detected during search: {error_str[:200]}\n"
+                            f"Collection: {collection_name}"
+                        )
+                        raise QdrantConnectionError(
+                            f"Collection corruption detected. Please use the fix script: python -m backend.scripts.fix_qdrant_collection to repair. "
+                            f"Error: {error_str[:200]}"
+                        ) from search_error
+                    
                     # Log detailed error for debugging
                     logger.error(
-                        f"Qdrant search error: {str(search_error)}\n"
+                        f"Qdrant search error: {error_str}\n"
                         f"Query vector type: {type(query_vector)}, length: {len(query_vector) if hasattr(query_vector, '__len__') else 'N/A'}\n"
                         f"Collection: {collection_name}, Limit: {limit}, Threshold: {score_threshold}"
                     )

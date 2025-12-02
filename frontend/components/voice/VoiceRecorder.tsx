@@ -71,9 +71,6 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({ onTranscribe, disa
 
   const processAudio = async (audioBlob: Blob) => {
     try {
-      const formData = new FormData();
-      formData.append('audio', audioBlob, 'recording.webm');
-
       const response = await speechAPI.transcribe(audioBlob);
       const transcribedText = response.data.text || response.data.transcription || '';
       

@@ -1,7 +1,7 @@
 import os
 import threading
 from pathlib import Path
-from typing import Optional, List, Dict, Any, Union, Callable
+from typing import Optional, List, Dict, Any, Callable
 from llama_cpp import Llama
 from app.core.config import get_settings
 from app.core.utils import get_logger
@@ -10,9 +10,12 @@ settings = get_settings()
 logger = get_logger(__name__)
 
 _model_lock = threading.Lock()
-_llama_model: Optional[Llama] = None
+_llama_model: Optional[Llama] = None  # GGUF model
 _model_loaded = False
 _loading_in_progress = False
+# LoRA adapter support (commented - will uncomment after fine-tuning)
+# _model_type: Optional[str] = None  # "gguf" or "huggingface"
+# _hf_tokenizer = None
 
 
 def _get_llama_model_path() -> Path:
@@ -38,6 +41,23 @@ def _get_llama_model_path() -> Path:
     model_path = model_dir / model_name
     
     return model_path
+
+
+# LoRA adapter support (commented - will uncomment after fine-tuning)
+# def _check_lora_adapters() -> Optional[Path]:
+#     """Check if LoRA adapters exist"""
+#     model_dir = settings.MODELS_DIR / "llama3"
+#     lora_path = model_dir / "llama3_finetuned"
+#     
+#     if lora_path.exists() and lora_path.is_dir():
+#         adapter_config = lora_path / "adapter_config.json"
+#         adapter_model = lora_path / "adapter_model.bin"
+#         
+#         if adapter_config.exists() and adapter_model.exists():
+#             logger.info(f"Found LoRA adapters at: {lora_path}")
+#             return lora_path
+#     
+#     return None
 
 
 def _download_llama_model(model_path: Path) -> bool:
@@ -85,6 +105,77 @@ def _download_llama_model(model_path: Path) -> bool:
         return False
 
 
+# LoRA adapter support (commented - will uncomment after fine-tuning)
+# def _load_huggingface_model_with_lora(lora_path: Path):
+#     """Load HuggingFace model with LoRA adapters"""
+#     try:
+#         from transformers import AutoModelForCausalLM, AutoTokenizer
+#         from peft import PeftModel
+#         import torch
+#         
+#         logger.info("Loading HuggingFace model with LoRA adapters...")
+#         
+#         # Base model name (same as used in Colab)
+#         base_model_name = "meta-llama/Meta-Llama-3.1-8B-Instruct"
+#         
+#         # Check if we should use 4-bit quantization
+#         use_4bit = os.getenv("USE_4BIT_QUANTIZATION", "true").lower() == "true"
+#         
+#         if use_4bit:
+#             try:
+#                 from transformers import BitsAndBytesConfig
+#                 quant_config = BitsAndBytesConfig(
+#                     load_in_4bit=True,
+#                     bnb_4bit_compute_dtype=torch.float16,
+#                     bnb_4bit_use_double_quant=True,
+#                     bnb_4bit_quant_type="nf4"
+#                 )
+#                 logger.info("Loading base model with 4-bit quantization...")
+#                 base_model = AutoModelForCausalLM.from_pretrained(
+#                     base_model_name,
+#                     quantization_config=quant_config,
+#                     device_map="auto",
+#                     torch_dtype=torch.float16,
+#                     trust_remote_code=True
+#                 )
+#             except ImportError:
+#                 logger.warning("bitsandbytes not available, loading without quantization")
+#                 base_model = AutoModelForCausalLM.from_pretrained(
+#                     base_model_name,
+#                     device_map="auto",
+#                     torch_dtype=torch.float16,
+#                     trust_remote_code=True
+#                 )
+#         else:
+#             base_model = AutoModelForCausalLM.from_pretrained(
+#                 base_model_name,
+#                 device_map="auto",
+#                 torch_dtype=torch.float16,
+#                 trust_remote_code=True
+#             )
+#         
+#         # Load LoRA adapters
+#         logger.info(f"Loading LoRA adapters from: {lora_path}")
+#         model = PeftModel.from_pretrained(base_model, str(lora_path))
+#         model.eval()  # Set to evaluation mode
+#         
+#         # Load tokenizer
+#         tokenizer = AutoTokenizer.from_pretrained(str(lora_path))
+#         if tokenizer.pad_token is None:
+#             tokenizer.pad_token = tokenizer.eos_token
+#         
+#         logger.info("✅ HuggingFace model with LoRA adapters loaded successfully!")
+#         return model, tokenizer
+#         
+#     except ImportError as e:
+#         logger.error(f"Required packages not installed: {e}")
+#         logger.info("Install with: pip install transformers peft accelerate bitsandbytes")
+#         raise
+#     except Exception as e:
+#         logger.error(f"Failed to load HuggingFace model: {str(e)}")
+#         raise
+
+
 def _load_llama_model() -> Optional[Llama]:
     global _llama_model, _model_loaded, _loading_in_progress
     
@@ -110,6 +201,28 @@ def _load_llama_model() -> Optional[Llama]:
         _loading_in_progress = True
         
         try:
+            # LoRA adapter support (commented - will uncomment after fine-tuning)
+            # # First, check if LoRA adapters exist
+            # lora_path = _check_lora_adapters()
+            # 
+            # if lora_path:
+            #     # Load HuggingFace model with LoRA adapters
+            #     try:
+            #         model, tokenizer = _load_huggingface_model_with_lora(lora_path)
+            #         global _model_type, _hf_tokenizer
+            #         _llama_model = model
+            #         _hf_tokenizer = tokenizer
+            #         _model_type = "huggingface"
+            #         _model_loaded = True
+            #         _loading_in_progress = False
+            #         logger.info("✅ Using fine-tuned HuggingFace model with LoRA adapters")
+            #         return _llama_model
+            #     except Exception as e:
+            #         logger.warning(f"Failed to load HuggingFace model with LoRA: {str(e)}")
+            #         logger.info("Falling back to GGUF model...")
+            #         # Continue to GGUF loading
+            
+            # Load GGUF model (current active)
             model_path = _get_llama_model_path()
             
             # Check if model exists, if not try to download
@@ -122,7 +235,7 @@ def _load_llama_model() -> Optional[Llama]:
                         "Please download the model manually or install huggingface_hub"
                     )
             
-            logger.info(f"Loading Llama-3.1 model from: {model_path}")
+            logger.info(f"Loading Llama-3.1 GGUF model from: {model_path}")
             logger.info(f"Model file: {model_path.name}")
             
             n_ctx = int(os.getenv("LLAMA_N_CTX", settings.LLM_N_CTX))
@@ -212,8 +325,13 @@ def _load_llama_model() -> Optional[Llama]:
 
 
 def get_llama_model() -> Optional[Llama]:
-    """Get the loaded Llama-3 model instance"""
+    """Get the loaded Llama-3 model instance (GGUF)"""
     return _load_llama_model()
+
+# LoRA adapter support (commented - will uncomment after fine-tuning)
+# def get_model_type() -> Optional[str]:
+#     """Get the current model type: 'gguf' or 'huggingface'"""
+#     return _model_type
 
 
 def format_llama_prompt(
@@ -263,7 +381,7 @@ def generate_response(
     stop: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """
-    Generate response using Llama-3 model
+    Generate response using Llama-3 model (GGUF or HuggingFace with LoRA)
     
     Args:
         prompt: Formatted prompt string
@@ -281,11 +399,59 @@ def generate_response(
     if model is None:
         raise RuntimeError("Llama-3 model not loaded")
     
+    # LoRA adapter support (commented - will uncomment after fine-tuning)
+    # model_type = get_model_type()
+    
     # Default stop sequences for Llama-3
     if stop is None:
         stop = ["<|eot_id|>", "<|end_of_text|>", "\n\n\n"]
     
     try:
+        # LoRA adapter support (commented - will uncomment after fine-tuning)
+        # if model_type == "huggingface":
+        #     # HuggingFace model with LoRA adapters
+        #     global _hf_tokenizer
+        #     if _hf_tokenizer is None:
+        #         raise RuntimeError("Tokenizer not loaded for HuggingFace model")
+        #     
+        #     # Tokenize input
+        #     inputs = _hf_tokenizer(prompt, return_tensors="pt")
+        #     if hasattr(model, "device"):
+        #         inputs = {k: v.to(model.device) for k, v in inputs.items()}
+        #     
+        #     # Generate
+        #     import torch
+        #     with torch.no_grad():
+        #         outputs = model.generate(
+        #             **inputs,
+        #             max_new_tokens=max_tokens,
+        #             temperature=temperature,
+        #             top_p=top_p,
+        #             top_k=top_k,
+        #             do_sample=temperature > 0.0,
+        #             pad_token_id=_hf_tokenizer.eos_token_id,
+        #             eos_token_id=_hf_tokenizer.convert_tokens_to_ids(["<|eot_id|>"])[0] if "<|eot_id|>" in _hf_tokenizer.get_vocab() else _hf_tokenizer.eos_token_id,
+        #         )
+        #     
+        #     # Decode
+        #     generated_text = _hf_tokenizer.decode(outputs[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True).strip()
+        #     
+        #     # Calculate tokens
+        #     prompt_tokens = inputs["input_ids"].shape[1]
+        #     generated_tokens = outputs[0].shape[0] - prompt_tokens
+        #     
+        #     result = {
+        #         "text": generated_text,
+        #         "tokens_generated": generated_tokens,
+        #         "tokens_prompt": prompt_tokens,
+        #         "tokens_total": prompt_tokens + generated_tokens,
+        #         "finish_reason": "stop",
+        #         "model": "llama-3.1-8b-instruct-finetuned",
+        #     }
+        #     
+        #     return result
+        
+        # GGUF model (current active)
         response = model(
             prompt,
             max_tokens=max_tokens,
@@ -362,6 +528,9 @@ def unload_model():
         if _llama_model is not None:
             del _llama_model
             _llama_model = None
+            # LoRA adapter support (commented - will uncomment after fine-tuning)
+            # _hf_tokenizer = None
+            # _model_type = None
             _model_loaded = False
             _loading_in_progress = False
             logger.info("Llama-3 model unloaded")
