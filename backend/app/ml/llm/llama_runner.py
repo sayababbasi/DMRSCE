@@ -225,15 +225,27 @@ def _load_llama_model() -> Optional[Llama]:
             # Load GGUF model (current active)
             model_path = _get_llama_model_path()
             
-            # Check if model exists, if not try to download
+            # Check offline mode setting
+            llm_offline_mode = os.getenv("LLM_OFFLINE_MODE", "true").lower() == "true"
+            
+            # Check if model exists
             if not model_path.exists():
-                logger.info(f"Model not found at {model_path}, attempting to download...")
-                download_success = _download_llama_model(model_path)
-                if not download_success:
+                if llm_offline_mode:
                     raise FileNotFoundError(
-                        f"Llama-3 model not found at {model_path}\n"
-                        "Please download the model manually or install huggingface_hub"
+                        f"LLM model not found at: {model_path}\n"
+                        f"Offline mode enabled (LLM_OFFLINE_MODE=true).\n"
+                        f"Please download model manually and place at this location.\n"
+                        f"Required model: Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf\n"
+                        f"Expected location: {model_path}"
                     )
+                else:
+                    logger.info(f"Model not found at {model_path}, attempting to download...")
+                    download_success = _download_llama_model(model_path)
+                    if not download_success:
+                        raise FileNotFoundError(
+                            f"Llama-3 model not found at {model_path}\n"
+                            "Please download the model manually or install huggingface_hub"
+                        )
             
             logger.info(f"Loading Llama-3.1 GGUF model from: {model_path}")
             logger.info(f"Model file: {model_path.name}")
@@ -242,12 +254,15 @@ def _load_llama_model() -> Optional[Llama]:
             n_threads = int(os.getenv("LLAMA_N_THREADS", settings.LLM_N_THREADS))
             n_gpu_layers = int(os.getenv("LLAMA_N_GPU_LAYERS", settings.LLM_N_GPU_LAYERS))
             
-            if n_ctx > 1024:
-                logger.warning(f"n_ctx={n_ctx} is large, reducing to 1024 for memory efficiency")
-                n_ctx = 1024
-            elif n_ctx < 256:
-                logger.warning(f"n_ctx={n_ctx} is very small, setting to 256 minimum")
-                n_ctx = 256
+            # Allow larger context windows for better summaries (up to 4096)
+            # Only reduce if extremely large (4096+) for memory safety
+            if n_ctx > 4096:
+                logger.warning(f"n_ctx={n_ctx} is very large, capping at 4096 for memory safety")
+                n_ctx = 4096
+            elif n_ctx < 2048:
+                # 512 is too small for RAG/QA. 2048 is a safe minimum for Llama-3.
+                logger.info(f"n_ctx={n_ctx} is too small for QA, increasing to 2048")
+                n_ctx = 2048
             
             try:
                 import torch
@@ -262,18 +277,25 @@ def _load_llama_model() -> Optional[Llama]:
                 import gc
                 gc.collect()
                 
+                # Optimize batch size for CPU performance
+                # Smaller batch = faster on CPU but slightly more memory efficient
+                optimal_batch = 64 if n_gpu_layers == 0 else 128  # CPU vs GPU optimized
+                
                 _llama_model = Llama(
                     model_path=str(model_path),
                     n_ctx=n_ctx,
                     n_threads=n_threads,
                     n_gpu_layers=n_gpu_layers,
                     verbose=False,
-                    use_mmap=True,
+                    use_mmap=True,  # Memory-mapped file loading
                     use_mlock=False,
-                    n_batch=128,
-                    n_ubatch=128,
-                    logits_all=False,
+                    n_batch=optimal_batch,  # Optimized for CPU
+                    n_ubatch=optimal_batch,  # Match batch size
+                    logits_all=False,  # Don't compute logits for all tokens
                     embedding=False,
+                    # Rope scaling for better long context (if supported)
+                    rope_freq_base=10000.0,
+                    rope_freq_scale=1.0,
                 )
             except Exception as e:
                 error_str = str(e).lower()
@@ -282,7 +304,8 @@ def _load_llama_model() -> Optional[Llama]:
                     import gc
                     gc.collect()
                     
-                    for retry_ctx in [512, 256, 128]:
+                    # Try 1024 (minimum usable for QA), then 512 (bare minimum)
+                    for retry_ctx in [1024, 512]:
                         try:
                             logger.info(f"Retrying with n_ctx={retry_ctx}")
                             _llama_model = Llama(
@@ -303,9 +326,9 @@ def _load_llama_model() -> Optional[Llama]:
                             logger.info(f"Model loaded successfully with n_ctx={retry_ctx}")
                             break
                         except Exception as retry_e:
-                            if retry_ctx == 128:
-                                logger.error(f"Failed to load model even with n_ctx=128: {str(retry_e)}")
-                                raise RuntimeError(f"Model loading failed due to insufficient memory. Try: 1) Close other applications 2) Use smaller model 3) Reduce LLAMA_N_CTX to 128 or less") from retry_e
+                            if retry_ctx == 512:
+                                logger.error(f"Failed to load model even with n_ctx=512: {str(retry_e)}")
+                                raise RuntimeError(f"Model loading failed due to insufficient memory. Try: 1) Close other applications 2) Use smaller model 3) Reduce LLAMA_N_CTX") from retry_e
                             gc.collect()
                             continue
                 else:
@@ -403,8 +426,10 @@ def generate_response(
     # model_type = get_model_type()
     
     # Default stop sequences for Llama-3
+    # Removed "\n\n\n" to prevent early stopping in summaries
+    # Only stop on actual end tokens, not on multiple newlines (which are normal in formatted text)
     if stop is None:
-        stop = ["<|eot_id|>", "<|end_of_text|>", "\n\n\n"]
+        stop = ["<|eot_id|>", "<|end_of_text|>"]
     
     try:
         # LoRA adapter support (commented - will uncomment after fine-tuning)
@@ -452,15 +477,20 @@ def generate_response(
         #     return result
         
         # GGUF model (current active)
+        # Optimize for faster generation on CPU
         response = model(
             prompt,
             max_tokens=max_tokens,
             temperature=temperature,
             top_p=top_p,
-            top_k=top_k,
+            top_k=min(top_k, 20),  # Reduce top_k for faster sampling (40 -> 20)
             repeat_penalty=repeat_penalty,
             stop=stop,
             echo=False,
+            # CPU optimization parameters
+            mirostat_mode=0,  # Disable mirostat for speed
+            tfs_z=1.0,  # Tail free sampling disabled
+            typical_p=1.0,  # Typical sampling disabled
         )
         
         # Extract generated text

@@ -37,12 +37,8 @@ api.interceptors.request.use((config) => {
     if (config.headers.set) {
       config.headers.set('Authorization', `Bearer ${token}`);
     }
-    console.log('[API Request] Token added to Authorization header for:', config.url);
-    console.log('[API Request] Full headers:', JSON.stringify(config.headers, null, 2));
-  } else {
-    console.warn('[API Request] No token found in cookies for request:', config.url);
-    console.warn('[API Request] All cookies:', document.cookie);
-    // Don't send request without token for protected routes (except auth routes)
+          } else {
+            // Don't send request without token for protected routes (except auth routes)
     if (config.url && !config.url.includes('/auth/login') && !config.url.includes('/auth/signup') && !config.url.includes('/health')) {
       console.error('[API Request] Missing token for protected route:', config.url);
     }
@@ -80,6 +76,7 @@ export const authAPI = {
   signup: (username: string, email: string, password: string) =>
     api.post('/api/auth/signup', { username, email, password }),
   logout: () => api.post('/api/auth/logout'),
+  getCurrentUser: () => api.get('/api/auth/me'),
 };
 
 export const pdfAPI = {
@@ -108,7 +105,9 @@ export const pdfAPI = {
 
 export const youtubeAPI = {
   process: (url: string, force?: boolean) =>
-    api.post('/api/youtube/process', { url, force: force || false }),
+    api.post('/api/youtube/process', { url, force: force || false }, {
+      timeout: 60 * 60 * 1000, // 60 minutes timeout for video processing
+    }),
   qa: (query: string, videoId?: string, includeSources?: boolean, saveHistory?: boolean) =>
     api.post('/api/youtube/qa', { 
       query, 
@@ -128,7 +127,10 @@ export const youtubeAPI = {
       save_history: options?.saveHistory ?? true,
       use_sections: options?.useSections ?? false,
       force: options?.force ?? false
-    }, { signal: options?.signal }),
+    }, { 
+      signal: options?.signal,
+      timeout: 60 * 60 * 1000, // 60 minutes timeout for summarization
+    }),
   getVideo: (videoId: string) => api.get(`/api/youtube/video/youtube/${videoId}`),
   list: () => api.get('/api/youtube/videos'),
   getSummary: (videoId: string, summaryType?: string, useSections?: boolean) =>

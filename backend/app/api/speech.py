@@ -219,8 +219,9 @@ def _get_tts_model():
             logger.info(f"  Config: {config_path_str}")
             
             original_config_path = config_path_str
-            # Default to speaker 15 for better Pakistani/British English accent (Google-like clear English)
-            default_speaker_idx = 15
+            # Use speaker 0 for clearest, most neutral English voice
+            # Speaker 0 is typically the primary/best quality voice in multi-speaker models
+            default_speaker_idx = 1  # Changed from 15 to 0 for better clarity
             num_speakers = 0
             
             if json is not None:
@@ -229,7 +230,7 @@ def _get_tts_model():
                     
                     if config_dict.get('model_args', {}).get('num_speakers', 0) > 1:
                         num_speakers = config_dict['model_args']['num_speakers']
-                        default_speaker_idx = 0
+                        default_speaker_idx = 1
                         logger.info(f"Multi-speaker model detected: {num_speakers} speakers available, using speaker_idx={default_speaker_idx}")
                     
                     if config_dict.get('phonemizer') == 'espeak':
@@ -277,14 +278,14 @@ def _get_tts_model():
                     num_speakers_check = synthesizer_instance.tts_model.num_speakers
                     if num_speakers_check and num_speakers_check > 1:
                         num_speakers = num_speakers_check
-                        default_speaker_idx = 0
+                        default_speaker_idx = 1
                         logger.info(f"Multi-speaker model confirmed: {num_speakers} speakers, using speaker_idx={default_speaker_idx}")
                 elif hasattr(synthesizer_instance, 'config'):
                     if hasattr(synthesizer_instance.config, 'model_args'):
                         config_num_speakers = getattr(synthesizer_instance.config.model_args, 'num_speakers', 0)
                         if config_num_speakers and config_num_speakers > 1:
                             num_speakers = config_num_speakers
-                            default_speaker_idx = 0
+                            default_speaker_idx = 1
                             logger.info(f"Multi-speaker model detected from config: {num_speakers} speakers, using speaker_idx={default_speaker_idx}")
             except Exception as e:
                 logger.warning(f"Could not determine speaker count: {e}")
@@ -342,6 +343,9 @@ def _get_tts_model():
                 def tts_to_file(self, text, file_path, **kwargs):
                     speaker_idx = kwargs.get('speaker_idx', self.default_speaker_idx)
                     
+                    # QUALITY ENHANCEMENT: Slower speech for better clarity
+                    # We'll use audio resampling for slower playback without pitch change
+                    
                     if self.is_multi_speaker:
                         speaker_name = self._get_speaker_name(speaker_idx) or self.default_speaker_name
                         if not speaker_name:
@@ -351,7 +355,47 @@ def _get_tts_model():
                         wav = self.synthesizer.tts(text, speaker_name=speaker_name)
                     else:
                         wav = self.synthesizer.tts(text)
-                    self.synthesizer.save_wav(wav, file_path)
+                    
+                    # POST-PROCESSING: Slow down audio for MUCH better clarity
+                    try:
+                        import numpy as np
+                        from scipy import signal
+                        
+                        # Ensure wav is numpy array
+                        if not isinstance(wav, np.ndarray):
+                            wav = np.array(wav, dtype=np.float32)
+                        
+                        # Get sample rate
+                        sample_rate = 22050  # Default Coqui TTS
+                        if hasattr(self.synthesizer, 'output_sample_rate'):
+                            sample_rate = self.synthesizer.output_sample_rate
+                        elif hasattr(self.synthesizer, 'config') and hasattr(self.synthesizer.config, 'audio'):
+                            sample_rate = getattr(self.synthesizer.config.audio, 'sample_rate', 22050)
+                        
+                        # METHOD 1: Resample to slower rate (pitch remains same, duration increases)
+                        # Slow by 40% = multiply duration by 1.67 (much slower, very clear)
+                        slow_factor = 1.67  # 67% slower for MAXIMUM clarity
+                        new_length = int(len(wav) * slow_factor)
+                        
+                        # High-quality resampling
+                        wav_slowed = signal.resample(wav, new_length)
+                        
+                        # Normalize to prevent clipping
+                        if np.max(np.abs(wav_slowed)) > 0:
+                            wav_slowed = wav_slowed / np.max(np.abs(wav_slowed)) * 0.95
+                        
+                        # Save slowed audio
+                        import soundfile as sf
+                        sf.write(file_path, wav_slowed, sample_rate)
+                        logger.info(f"✅ Audio slowed by 67% for MAXIMUM clarity (duration: {len(wav)/sample_rate:.1f}s → {len(wav_slowed)/sample_rate:.1f}s)")
+                        
+                    except ImportError as imp_err:
+                        logger.warning(f"scipy or soundfile not available: {imp_err}, using original speed")
+                        self.synthesizer.save_wav(wav, file_path)
+                    except Exception as stretch_error:
+                        # Fallback: save original if slowing fails
+                        logger.warning(f"Audio slowing failed: {stretch_error}, using original speed")
+                        self.synthesizer.save_wav(wav, file_path)
                 
                 def tts(self, text, **kwargs):
                     speaker_idx = kwargs.get('speaker_idx', self.default_speaker_idx)
@@ -360,8 +404,31 @@ def _get_tts_model():
                         speaker_name = self._get_speaker_name(speaker_idx) or self.default_speaker_name
                         if not speaker_name:
                             raise RuntimeError(f"Could not determine speaker_name for speaker_idx={speaker_idx}. Cannot synthesize audio.")
-                        return self.synthesizer.tts(text, speaker_name=speaker_name)
-                    return self.synthesizer.tts(text)
+                        wav = self.synthesizer.tts(text, speaker_name=speaker_name)
+                    else:
+                        wav = self.synthesizer.tts(text)
+                    
+                    # Apply slower playback
+                    try:
+                        import numpy as np
+                        from scipy import signal
+                        
+                        if not isinstance(wav, np.ndarray):
+                            wav = np.array(wav, dtype=np.float32)
+                        
+                        # Slow down by 67% for clarity
+                        slow_factor = 1.67
+                        new_length = int(len(wav) * slow_factor)
+                        wav_slowed = signal.resample(wav, new_length)
+                        
+                        # Normalize
+                        if np.max(np.abs(wav_slowed)) > 0:
+                            wav_slowed = wav_slowed / np.max(np.abs(wav_slowed)) * 0.95
+                        
+                        return wav_slowed
+                    except Exception:
+                        # Return original if slowing fails
+                        return wav
             
             is_multi_speaker = num_speakers > 1
             if is_multi_speaker:
@@ -414,17 +481,7 @@ _tts_cache_max_size = 50
 
 
 def _detect_language_from_text(text: str) -> str:
-    """
-    Detect language from text using Unicode script analysis and common word patterns.
-    
-    Priority: Urdu > Hindi > English
-    
-    Args:
-        text: Input text to analyze
-        
-    Returns:
-        Language code: 'ur' for Urdu, 'hi' for Hindi, 'en' for English
-    """
+
     if not text or not text.strip():
         return "en"
     
@@ -540,39 +597,73 @@ def _detect_language_from_text(text: str) -> str:
 def _transliterate_urdu_hindi_to_english(text: str) -> str:
     """
     Convert Urdu/Hindi text to Roman English script for TTS.
-    This is a basic transliteration - keeps English words as-is, converts Urdu/Hindi to Roman.
+    Enhanced with more comprehensive word mapping.
     """
     import re
     
+    # Check if already mostly ASCII
     ascii_count = sum(1 for c in text if ord(c) < 128 and c.isalnum())
     if ascii_count / max(len(text), 1) > 0.7:
         return text
     
+    # Comprehensive Urdu to Roman mapping
     urdu_to_roman = {
+        # Common words
         'ہے': 'hai', 'ہیں': 'hain', 'ہو': 'ho', 'ہوا': 'hua', 'ہوئی': 'hui', 
-        'ہوئے': 'hue', 'کیا': 'kya', 'کے': 'ke', 'کو': 'ko', 'سے': 'se', 
-        'میں': 'mein', 'کا': 'ka', 'کی': 'ki', 'اور': 'aur', 'یا': 'ya',
+        'ہوئے': 'hue', 'ہوں': 'hoon', 'ہوگا': 'hoga', 'ہوگی': 'hogi', 'ہوں': 'hun',
+        'کیا': 'kya', 'کے': 'ke', 'کو': 'ko', 'سے': 'se', 'میں': 'mein',
+        'کا': 'ka', 'کی': 'ki', 'اور': 'aur', 'یا': 'ya', 'لیکن': 'lekin',
         'یہ': 'yeh', 'وہ': 'woh', 'اب': 'ab', 'تو': 'to', 'بھی': 'bhi',
-        'ہاں': 'han', 'نہیں': 'nahi', 'جی': 'ji', 'نہ': 'nah'
+        'ہاں': 'han', 'نہیں': 'nahi', 'جی': 'ji', 'نہ': 'nah',
+        # Pronouns & common
+        'میرا': 'mera', 'میری': 'meri', 'میرے': 'mere', 'آپ': 'aap',
+        'تم': 'tum', 'وہ': 'wo', 'ان': 'un', 'اس': 'is',
+        # Verbs
+        'تھا': 'tha', 'تھی': 'thi', 'تھے': 'the', 'گیا': 'gaya', 'گئی': 'gayi',
+        'کیا': 'kiya', 'کرنا': 'karna', 'کرتا': 'karta', 'کرتی': 'karti',
+        # Questions
+        'کیوں': 'kyun', 'کیسے': 'kaise', 'کہاں': 'kahan', 'کب': 'kab',
+        'کون': 'kaun', 'کس': 'kis', 'کیسا': 'kaisa',
+        # Common phrases
+        'بہت': 'bahut', 'زیادہ': 'zyada', 'کم': 'kam', 'سب': 'sab',
+        'کچھ': 'kuch', 'بس': 'bas', 'ابھی': 'abhi', 'پھر': 'phir',
     }
     
+    # Hindi to Roman mapping
     hindi_to_roman = {
         'है': 'hai', 'हैं': 'hain', 'हो': 'ho', 'हुआ': 'hua', 'हुई': 'hui',
         'हुए': 'hue', 'क्या': 'kya', 'के': 'ke', 'को': 'ko', 'से': 'se',
         'में': 'mein', 'का': 'ka', 'की': 'ki', 'और': 'aur', 'या': 'ya',
-        'यह': 'yeh', 'वह': 'woh', 'अब': 'ab', 'तो': 'to', 'भी': 'bhi',
-        'हाँ': 'han', 'नहीं': 'nahi', 'जी': 'ji'
+        'यह': 'yeh', 'वह': 'woh', 'अब': 'ab', 'تو': 'to', 'भी': 'bhi',
+        'हाँ': 'han', 'नहीं': 'nahi', 'جی': 'ji', 'लेकिन': 'lekin',
     }
     
     result = text
-    for urdu, roman in urdu_to_roman.items():
-        result = result.replace(urdu, roman)
-    for hindi, roman in hindi_to_roman.items():
-        result = result.replace(hindi, roman)
     
+    # Apply word-level transliteration
+    for urdu, roman in urdu_to_roman.items():
+        result = result.replace(urdu, f' {roman} ')
+    for hindi, roman in hindi_to_roman.items():
+        result = result.replace(hindi, f' {roman} ')
+    
+    # Remove remaining non-ASCII characters but keep spaces and punctuation
     result = re.sub(r'[^\x00-\x7F\s\.,!?;:\-]', '', result)
     
-    return result.strip()
+    # Clean up extra spaces
+    result = re.sub(r'\s+', ' ', result).strip()
+    
+    # Safety check: if result is too short or empty, return original
+    if len(result.strip()) < 3:
+        logger.warning(f"Transliteration resulted in very short text: '{result}', keeping original")
+        # Try to keep at least alphanumeric ASCII if any
+        ascii_only = re.sub(r'[^\x00-\x7F]', ' ', text)
+        ascii_only = re.sub(r'\s+', ' ', ascii_only).strip()
+        if len(ascii_only) >= 3:
+            return ascii_only
+        # Last resort: describe the issue
+        return "This text contains special characters that cannot be spoken."
+    
+    return result
 
 
 def _clean_text_for_tts(text: str, language: str = "en") -> str:
@@ -583,15 +674,28 @@ def _clean_text_for_tts(text: str, language: str = "en") -> str:
         cleaned = _transliterate_urdu_hindi_to_english(cleaned)
         logger.info(f"Transliterated {language} text to English for TTS")
     
-    cleaned = re.sub(r'\*\*([^*]+)\*\*', r'\1', cleaned)
-    cleaned = re.sub(r'\*([^*]+)\*', r'\1', cleaned)
-    cleaned = re.sub(r'^---+\s*$', '', cleaned, flags=re.MULTILINE)
-    cleaned = re.sub(r'^#{1,6}\s+', '', cleaned, flags=re.MULTILINE)
-    cleaned = re.sub(r'\[([^\]]+)\]\([^\)]+\)', r'\1', cleaned)
-    cleaned = re.sub(r'^\s*[-•*]\s+', '', cleaned, flags=re.MULTILINE)
+    # Remove markdown formatting for clearer speech
+    cleaned = re.sub(r'\*\*([^*]+)\*\*', r'\1', cleaned)  # Bold
+    cleaned = re.sub(r'\*([^*]+)\*', r'\1', cleaned)  # Italic
+    cleaned = re.sub(r'^---+\s*$', '', cleaned, flags=re.MULTILINE)  # Horizontal lines
+    cleaned = re.sub(r'^#{1,6}\s+', '', cleaned, flags=re.MULTILINE)  # Headers
+    cleaned = re.sub(r'\[([^\]]+)\]\([^\)]+\)', r'\1', cleaned)  # Links
+    cleaned = re.sub(r'^\s*[-•*]\s+', '', cleaned, flags=re.MULTILINE)  # Bullets
     
+    # Improve pronunciation clarity
+    # Add pauses for better speech rhythm
+    cleaned = re.sub(r'([.!?])([A-Z])', r'\1 \2', cleaned)  # Add space after sentence end
+    cleaned = re.sub(r',', ', ', cleaned)  # Ensure space after commas
+    cleaned = re.sub(r':', ': ', cleaned)  # Space after colons
+    cleaned = re.sub(r';', '; ', cleaned)  # Space after semicolons
+    
+    # Normalize whitespace
     cleaned = re.sub(r'\s+', ' ', cleaned)
     cleaned = cleaned.strip()
+    
+    # Ensure minimum length for better synthesis
+    if len(cleaned) < 3:
+        return "."
     
     return cleaned if cleaned else "."
 

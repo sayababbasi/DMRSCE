@@ -37,31 +37,42 @@ class QueryProcessor:
         translation_used = False
         
         if query_lang_normalized != transcript_lang_normalized:
-            logger.info(
-                f"Query language ({query_lang_normalized}) differs from transcript language "
-                f"({transcript_lang_normalized}). Translating query..."
-            )
+            # Special handling for Roman Urdu
+            # If transcript is Roman Urdu (normalized to 'ur' usually, but we need to be careful)
+            # If we detected "Roman Urdu" specifically in the caller, we should respect that.
             
-            try:
-                translated = self.translator.translate(
-                    query,
-                    source_lang=query_lang_normalized,
-                    target_lang=transcript_lang_normalized
+            # Check if we should skip translation for Roman Urdu
+            skip_translation = False
+            if transcript_language == "Roman Urdu" and query_lang_normalized == "en":
+                logger.info("Skipping translation for English query on Roman Urdu transcript")
+                skip_translation = True
+            
+            if not skip_translation:
+                logger.info(
+                    f"Query language ({query_lang_normalized}) differs from transcript language "
+                    f"({transcript_lang_normalized}). Translating query..."
                 )
                 
-                if translated and translated != query:
-                    processed_query = translated
-                    translation_used = True
-                    logger.info(
-                        f"Query translated: '{query[:50]}...' -> '{translated[:50]}...' "
-                        f"({query_lang_normalized} -> {transcript_lang_normalized})"
+                try:
+                    translated = self.translator.translate(
+                        query,
+                        source_lang=query_lang_normalized,
+                        target_lang=transcript_lang_normalized
                     )
-                else:
-                    logger.warning("Translation returned same text, using original query")
                     
-            except Exception as e:
-                logger.warning(f"Translation failed: {str(e)}. Using original query.")
-                processed_query = query
+                    if translated and translated != query:
+                        processed_query = translated
+                        translation_used = True
+                        logger.info(
+                            f"Query translated: '{query[:50]}...' -> '{translated[:50]}...' "
+                            f"({query_lang_normalized} -> {transcript_lang_normalized})"
+                        )
+                    else:
+                        logger.warning("Translation returned same text, using original query")
+                        
+                except Exception as e:
+                    logger.warning(f"Translation failed: {str(e)}. Using original query.")
+                    processed_query = query
         
         return {
             "original_query": query,

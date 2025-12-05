@@ -80,7 +80,7 @@ class Settings:
     WHISPER_TEMPERATURE = float(os.getenv("WHISPER_TEMPERATURE", "0.0"))  
     WHISPER_COMPRESSION_RATIO_THRESHOLD = float(os.getenv("WHISPER_COMPRESSION_RATIO_THRESHOLD", "2.4"))  
     WHISPER_LOGPROB_THRESHOLD = float(os.getenv("WHISPER_LOGPROB_THRESHOLD", "-1.0"))
-    WHISPER_TRANSCRIPTION_TIMEOUT = int(os.getenv("WHISPER_TRANSCRIPTION_TIMEOUT", "1800"))  # 30 minutes timeout  
+    WHISPER_TRANSCRIPTION_TIMEOUT = int(os.getenv("WHISPER_TRANSCRIPTION_TIMEOUT", "3600"))  # 60 minutes timeout  
     
     # LLM Settings
     LLM_MODEL_TYPE = os.getenv("LLM_MODEL_TYPE", "llama").lower() 

@@ -33,7 +33,6 @@ settings = get_settings()
 router = APIRouter(prefix="/api/youtube", tags=["youtube"])
 logger = get_logger()
 
-# Thread pool executor for blocking transcription operations
 _transcription_executor: Optional[ThreadPoolExecutor] = None
 
 
@@ -41,8 +40,7 @@ def _get_transcription_executor() -> ThreadPoolExecutor:
     """Get or create the transcription thread pool executor"""
     global _transcription_executor
     if _transcription_executor is None:
-        # Use single worker to avoid threading conflicts with PyTorch
-        # PyTorch is configured to use 1 thread, so executor should also use 1 worker
+
         _transcription_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="transcription")
         logger.info("Created transcription thread pool executor with 1 worker")
     return _transcription_executor
@@ -75,12 +73,10 @@ async def _transcribe_with_timeout(
     
     def _run_transcription():
         """Synchronous transcription function to run in thread pool with its own DB session"""
-        # Create a new database session for this thread
         db = SessionLocal()
         try:
             logger.info(f"Created new DB session in transcription thread for video ID: {video_id}")
-            # Ensure thread configuration is set before transcription
-            # This is important because thread settings need to be set in the actual thread
+
             import os
             import multiprocessing
             cpu_count = multiprocessing.cpu_count()
@@ -296,17 +292,34 @@ async def process_youtube_video(
         detected_language = transcription_result.get("language", "en")
         
         # Unload Whisper model to free memory before loading embedding model
-        logger.info("Unloading Whisper model to free memory...")
+        logger.info("🔄 Unloading Whisper model to free memory...")
         try:
             from app.ml.speech.whisper_infer import clear_model_cache
             clear_model_cache()
-            logger.info("Whisper model unloaded successfully")
+            logger.info("✅ Whisper model cache cleared")
         except Exception as e:
-            logger.warning(f"Could not unload Whisper model: {e}")
+            logger.warning(f"Could not clear Whisper model cache: {e}")
         
-        # Force garbage collection
+        # Aggressive memory cleanup
+        logger.info("🧹 Performing aggressive memory cleanup...")
         import gc
-        gc.collect()
+        import torch
+        
+        # Clear PyTorch cache if available
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+            logger.info("✅ CUDA cache cleared")
+        
+        # Force Python garbage collection multiple times
+        for i in range(3):
+            collected = gc.collect()
+            if collected > 0:
+                logger.info(f"🗑️  GC pass {i+1}: Collected {collected} objects")
+        
+        # Brief wait to ensure memory is fully released
+        import time
+        time.sleep(0.5)
+        logger.info("✅ Memory cleanup complete")
         
         db_transcripts = db.query(YouTubeTranscript).filter(
             YouTubeTranscript.video_id == video_record.id
@@ -584,7 +597,7 @@ async def process_youtube_video(
                     "English": "en",
                     "Urdu": "ur",
                     "Hindi": "hi",
-                    "Roman Urdu": "ur"
+                    "Roman Urdu": "Roman Urdu"
                 }
                 transcript_lang_code = lang_map.get(transcript_language, "en")
                 
@@ -718,7 +731,7 @@ async def answer_youtube_question(
                         "English": "en",
                         "Urdu": "ur",
                         "Hindi": "hi",
-                        "Roman Urdu": "ur"
+                        "Roman Urdu": "Roman Urdu"
                     }
                     transcript_language = lang_map.get(detected_lang, "en")
             

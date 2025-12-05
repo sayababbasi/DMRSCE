@@ -1,3 +1,4 @@
+
 from datetime import datetime, timedelta
 from fastapi import APIRouter, HTTPException, Depends, Header, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -142,6 +143,7 @@ async def login(payload: LoginRequest, db: Session = Depends(get_db)):
 async def logout():
     """Logout endpoint - frontend will clear cookies on client side"""
     return {"message": "Logged out successfully"}
+
 
 def decode_token(token: str):
     from app.core.utils import get_logger
@@ -309,3 +311,15 @@ def get_current_user_dependency(
         import traceback
         auth_logger.error(f"Traceback: {traceback.format_exc()}")
         raise HTTPException(status_code=401, detail=f"Authentication failed: {str(exc)}") from exc
+
+
+@router.get("/me")
+async def get_me(current_user: User = Depends(get_current_user_dependency)):
+    """Get current authenticated user details"""
+    return {
+        "username": current_user.username,
+        "email": current_user.email,
+        "id": current_user.id,
+        "is_active": current_user.is_active,
+        "is_admin": current_user.is_admin
+    }

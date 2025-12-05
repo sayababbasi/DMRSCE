@@ -197,9 +197,7 @@ export const ChatInterface = () => {
       addMessage(assistantMessage);
       setLastResponse(finalMessage);
       
-      if (response.data?.data_not_found) {
-        toast.info('No relevant data found for your question');
-      }
+      // No toast notification for data_not_found - message is already shown in chat
       
       if (currentChatContext?.videoId) {
         setTimeout(() => {
@@ -222,8 +220,7 @@ export const ChatInterface = () => {
         errorMessage = error.message;
       }
       
-      toast.error(errorMessage);
-      
+      // Only show error in chat message, not as toast to avoid duplicate messages
       const errorChatMessage: ChatMessage = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',

@@ -45,18 +45,7 @@ Guidelines:
         video_title: Optional[str] = None,
         video_duration: Optional[float] = None
     ) -> str:
-        """
-        Format prompt for question-answering
-        
-        Args:
-            question: User's question
-            context_chunks: List of retrieved context chunks with metadata
-            video_title: Title of the video (optional)
-            video_duration: Duration of video in seconds (optional)
-        
-        Returns:
-            Formatted prompt string
-        """
+
         # Build context from chunks
         context_parts = []
         
@@ -127,13 +116,13 @@ IMPORTANT INSTRUCTIONS:
         # Summary length instructions
         length_instructions = {
             "short": "Create a brief summary with a concise paragraph overview followed by 2-3 key points (~150 words total).",
-            "medium": "Create a comprehensive summary with a detailed overview paragraph (100-150 words) followed by 5-7 key points (~350-400 words total). Make sure the summary paragraph is substantial and covers the main topics, then provide clear, distinct key points.",
-            "detailed": "Create a detailed summary with a comprehensive overview followed by 10+ key points with explanations (~500 words total)."
+            "medium": "Create a comprehensive summary with a DETAILED overview paragraph (150-200 words, 5-8 sentences) that thoroughly covers all main topics, themes, and important information from the video. After the summary paragraph, provide 6-8 key points with clear explanations (~450-550 words total). The summary paragraph must be substantial and informative - not just 4-5 lines.",
+            "detailed": "Create a comprehensive detailed summary with an EXTENSIVE overview paragraph (200-250 words, 7-10 sentences) covering all major topics, themes, concepts, and important details. Follow with 10-15 key points, each with brief explanations or context. Include supporting details, examples, and important nuances mentioned in the video (~800-1000 words total)."
         }
         
         length_instruction = length_instructions.get(summary_type, length_instructions["medium"])
         
-        # Build prompt
+
         prompt_parts = []
         
         if video_title:
@@ -152,26 +141,53 @@ IMPORTANT INSTRUCTIONS:
         prompt_parts.append(transcript_text)
         
         prompt_parts.append("\n\nIMPORTANT: Create a well-structured summary following this exact format:")
-        prompt_parts.append("1. SUMMARY PARAGRAPH: Write a comprehensive overview paragraph (3-5 sentences) that summarizes the main content, topics, and purpose of the video.")
-        prompt_parts.append("2. KEY POINTS: After the summary paragraph, add a blank line, then list key points using bullet points (use '-' or '*' or '•').")
-        prompt_parts.append("3. Each key point should be a complete sentence or phrase that highlights important information from the video.")
         
         if summary_type == "medium":
-            prompt_parts.append("4. For medium summary, ensure you provide 5-7 distinct key points that are different from the summary paragraph content.")
-            prompt_parts.append("5. The total output should be approximately 350-400 words with a substantial summary paragraph and clear key points.")
+            prompt_parts.append("1. SUMMARY PARAGRAPH (REQUIRED - MUST BE LONG): Write a COMPREHENSIVE, DETAILED, and SUBSTANTIAL overview paragraph with 5-8 sentences (MINIMUM 150 words, preferably 180-200 words). This paragraph MUST thoroughly cover ALL main topics, themes, concepts, arguments, important information, and key discussions from the video. Provide context, explain key concepts, summarize major points, and include important details. This should be a FULL paragraph - DO NOT write a brief 4-5 sentence paragraph. The paragraph must be long enough to properly cover all major content.")
+            prompt_parts.append("2. KEY POINTS: After the summary paragraph, add a blank line, then provide 6-8 key points using bullet points (use '-' or '*' or '•').")
+            prompt_parts.append("3. Each key point should be a complete sentence or 2-3 sentences with brief explanations that highlight and expand on important information from the video.")
+            prompt_parts.append("4. LENGTH REQUIREMENT: The total output MUST be approximately 450-550 words. The summary paragraph alone should be 150-200 words (5-8 substantial sentences), followed by 6-8 well-explained key points (each 2-4 sentences when appropriate).")
+            prompt_parts.append("5. QUALITY: Make sure the summary paragraph is DETAILED and COMPREHENSIVE - it should read like a proper overview, not a brief introduction.")
+        elif summary_type == "detailed":
+            prompt_parts.append("1. SUMMARY PARAGRAPH (REQUIRED - MUST BE VERY LONG): Write an EXTENSIVE, COMPREHENSIVE, and THOROUGH overview paragraph with 7-10 sentences (MINIMUM 200 words, preferably 220-250 words). This paragraph MUST cover ALL major topics, themes, concepts, important details, arguments, examples, nuances, key discussions, and supporting information from the video. Provide substantial context, detailed explanations, and comprehensive coverage. This should be a FULL, DETAILED paragraph - not a brief overview.")
+            prompt_parts.append("2. KEY POINTS: After the summary paragraph, add a blank line, then provide 10-15 key points using bullet points (use '-' or '*' or '•').")
+            prompt_parts.append("3. Each key point should include brief explanations, context, examples, or supporting details mentioned in the video. Write 2-4 sentences per key point when appropriate to provide proper context.")
+            prompt_parts.append("4. LENGTH REQUIREMENT: The total output MUST be approximately 800-1000 words. The summary paragraph alone should be 200-250 words (7-10 substantial sentences), followed by 10-15 detailed key points (each with 2-4 sentences of explanation when appropriate).")
+            prompt_parts.append("5. QUALITY: The summary paragraph must be EXTENSIVE and THOROUGH - provide comprehensive coverage of all major content with proper context and detail.")
+        else:
+            prompt_parts.append("1. SUMMARY PARAGRAPH: Write a comprehensive overview paragraph (3-5 sentences) that summarizes the main content, topics, and purpose of the video.")
+            prompt_parts.append("2. KEY POINTS: After the summary paragraph, add a blank line, then list key points using bullet points (use '-' or '*' or '•').")
+            prompt_parts.append("3. Each key point should be a complete sentence or phrase that highlights important information from the video.")
         
-        prompt_parts.append("\nExample format:")
-        prompt_parts.append("---")
-        prompt_parts.append("[Summary paragraph here - 3-5 sentences covering main topics]")
-        prompt_parts.append("")
-        prompt_parts.append("- Key point 1")
-        prompt_parts.append("- Key point 2")
-        prompt_parts.append("- Key point 3")
-        prompt_parts.append("---")
-        
-        if summary_type == "detailed":
-            prompt_parts.append("- Detailed explanations of concepts")
-            prompt_parts.append("- Supporting details and examples")
+        if summary_type == "medium":
+            prompt_parts.append("\nExample format for MEDIUM summary:")
+            prompt_parts.append("---")
+            prompt_parts.append("[COMPREHENSIVE summary paragraph - 5-8 sentences, 150-200 words covering ALL main topics, themes, and important details from the video. This should be substantial and informative, not brief.]")
+            prompt_parts.append("")
+            prompt_parts.append("- Key point 1 with brief explanation")
+            prompt_parts.append("- Key point 2 with context or example")
+            prompt_parts.append("- Key point 3 with supporting detail")
+            prompt_parts.append("- Key point 4 (continue for 6-8 total points)")
+            prompt_parts.append("---")
+        elif summary_type == "detailed":
+            prompt_parts.append("\nExample format for DETAILED summary:")
+            prompt_parts.append("---")
+            prompt_parts.append("[EXTENSIVE summary paragraph - 7-10 sentences, 200-250 words thoroughly covering ALL major topics, concepts, arguments, examples, and nuances from the video.]")
+            prompt_parts.append("")
+            prompt_parts.append("- Key point 1 with detailed explanation and context")
+            prompt_parts.append("- Key point 2 with examples or supporting details")
+            prompt_parts.append("- Key point 3 with expanded explanation")
+            prompt_parts.append("- Key point 4 (continue for 10-15 total points, each with explanations)")
+            prompt_parts.append("---")
+        else:
+            prompt_parts.append("\nExample format:")
+            prompt_parts.append("---")
+            prompt_parts.append("[Summary paragraph here - 3-5 sentences covering main topics]")
+            prompt_parts.append("")
+            prompt_parts.append("- Key point 1")
+            prompt_parts.append("- Key point 2")
+            prompt_parts.append("- Key point 3")
+            prompt_parts.append("---")
         
         user_message = "\n".join(prompt_parts)
         

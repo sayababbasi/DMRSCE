@@ -69,6 +69,7 @@ export const YouTubeProcessor: React.FC<YouTubeProcessorProps> = ({ onProcessSuc
       
       setVideoInfo(response.data);
       setStatus('success');
+      setProcessing(false); // Clear processing state immediately on success
       
       // Show appropriate message based on whether video was already processed
       if (isAlreadyProcessed) {
@@ -93,12 +94,44 @@ export const YouTubeProcessor: React.FC<YouTubeProcessorProps> = ({ onProcessSuc
         setStatus('idle');
         setUrl('');
         setVideoInfo(null);
+        setProcessing(false); // Ensure processing is cleared (safety check)
       }, isAlreadyProcessed ? 4000 : 3000);
     } catch (error: any) {
       setStatus('error');
+      setProcessing(false);
       
-      // Check for specific error messages
-      const errorMessage = error.response?.data?.detail || 'Failed to process video';
+      // Check for timeout errors
+      if (error.code === 'ECONNABORTED' || error.message?.includes('timeout')) {
+        const timeoutMessage = 'Video processing timed out. The video may be too long or the server is taking too long. Please try again or contact support.';
+        toast.error(timeoutMessage, {
+          duration: 8000,
+        });
+        return;
+      }
+      
+      // Check for network errors
+      if (error.code === 'ERR_NETWORK' || error.message?.includes('Network Error')) {
+        const networkMessage = 'Network error occurred. Please check your internet connection and try again.';
+        toast.error(networkMessage, {
+          duration: 6000,
+        });
+        return;
+      }
+      
+      // Check for specific error messages from backend
+      let errorMessage = 'Failed to process video';
+      
+      if (error.response?.data?.detail) {
+        errorMessage = error.response.data.detail;
+      } else if (error.response?.status === 504) {
+        errorMessage = 'Video processing timed out on the server. The video may be too long. Please try again.';
+      } else if (error.response?.status === 500) {
+        errorMessage = 'Server error occurred during video processing. Please try again later.';
+      } else if (error.response?.status === 400) {
+        errorMessage = error.response?.data?.detail || 'Invalid request. Please check the video URL.';
+      } else if (error.message) {
+        errorMessage = error.message;
+      }
       
       // Handle duplicate/already processed errors more gracefully
       if (error.response?.status === 409 || 
@@ -108,11 +141,12 @@ export const YouTubeProcessor: React.FC<YouTubeProcessorProps> = ({ onProcessSuc
           duration: 5000,
         });
         setStatus('idle');
+        setProcessing(false); // Ensure processing is cleared
       } else {
-        toast.error(errorMessage);
+        toast.error(errorMessage, {
+          duration: 8000,
+        });
       }
-    } finally {
-      setProcessing(false);
     }
   };
 

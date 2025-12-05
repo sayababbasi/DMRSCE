@@ -152,7 +152,7 @@ class Reranker:
             enhanced_score = (
                 base_score * 0.5 +
                 keyword_overlap * 0.2 +
-                position_bonus * 0.1 +
+                position_bonus * 0.01 +
                 length_score * 0.1 +
                 confidence * 0.1
             )
@@ -370,8 +370,7 @@ class RAGRetrievalEngine:
                     seen_chunk_ids.add(chunk_id)
         
         logger.info(f"Retrieved {len(all_results)} unique chunks from {len(queries)} queries")
-        
-        # Apply strict similarity threshold filtering before reranking
+
         if similarity_threshold is not None and similarity_threshold > 0:
             initial_count = len(all_results)
             all_results = [
@@ -419,7 +418,7 @@ class RAGRetrievalEngine:
             }
         }
         
-        if use_cache:
+        if use_cache and result["chunks_used"] > 0:
             self._cache_result(cache_key, result)
         
         logger.info(

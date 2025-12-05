@@ -36,9 +36,16 @@ export default function LoginPage() {
     setIsLoading(true);
 
     try {
-      const { token, user } = await authService.login(formData.username, formData.password);
+      const { token } = await authService.login(formData.username, formData.password);
       setAuthenticated(true);
-      setUser(user);
+      // Fetch user info from API to ensure we have complete user data
+      const userInfo = await authService.getCurrentUser();
+      if (userInfo) {
+        setUser(userInfo);
+      } else {
+        // Fallback to username from form if API call fails
+        setUser({ username: formData.username, email: '' });
+      }
       toast.success('Login successful!');
       router.push('/dashboard');
     } catch (error: any) {

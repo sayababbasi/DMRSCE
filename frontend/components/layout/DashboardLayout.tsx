@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Sidebar, SidebarToggle } from './Sidebar';
 import { useApp } from '@/contexts/AppContext';
@@ -12,10 +12,15 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const router = useRouter();
-  const { isAuthenticated, setAuthenticated, setUser, initializeAuth, sidebarOpen } = useApp();
+  const { isAuthenticated, initializeAuth, sidebarOpen } = useApp();
+  const hasCheckedAuth = useRef(false);
 
   useEffect(() => {
-    const checkAuth = () => {
+    // Only check auth once on mount
+    if (hasCheckedAuth.current) return;
+    hasCheckedAuth.current = true;
+    
+    const checkAuth = async () => {
       const token = authService.getToken();
       
       if (!token) {
@@ -23,13 +28,12 @@ export default function DashboardLayout({
         return;
       }
       
-      setAuthenticated(true);
-      // User will be fetched from API if needed
+      // initializeAuth already handles setting authenticated and fetching user
+      await initializeAuth();
     };
 
-    initializeAuth();
     checkAuth();
-  }, [router, setAuthenticated, initializeAuth]);
+  }, [router, initializeAuth]);
 
   if (!isAuthenticated) {
     return (

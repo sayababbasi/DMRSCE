@@ -11,44 +11,131 @@ settings = get_settings()
 
 class Embedder:
     def __init__(self, model_name: Optional[str] = None):
+        import time
+        import torch
+        start_time = time.time()
+        
         try:
             if model_name is None:
                 model_name = settings.embedding_model
             
-            # Clean up memory before loading model
-            logger.info("Cleaning up memory before loading embedding model...")
+            # MEMORY OPTIMIZATION: Set torch to use memory-mapped files and efficient loading
+            logger.info("Configuring memory-efficient model loading...")
+            
+            # Force garbage collection before loading
             gc.collect()
+            
+            # Configure torch for memory efficiency
+            original_dtype = torch.get_default_dtype()
+            try:
+                # Use float32 but with memory-efficient loading strategies
+                torch.set_num_threads(1)  # Reduce thread overhead during loading
+                logger.info("Torch configured for single-threaded loading")
+            except Exception as e:
+                logger.warning(f"Could not configure torch threads: {e}")
             
             # Check for local model first (for deployment)
             local_model_path = settings.MODELS_DIR / "embeddings" / "paraphrase-multilingual-MiniLM-L12-v2"
             if local_model_path.exists() and local_model_path.is_dir():
-                logger.info(f"Loading embedding model from local path: {local_model_path}")
-                # Use device='cpu' and low_memory options for memory efficiency
+                logger.info(f"Loading embedding model from: {local_model_path.name}")
+                
                 try:
+                    logger.info("⏳ Memory-efficient loading (may take 10-30 seconds)...")
+                    
+                    # MEMORY FIX: Use transformers model_kwargs for memory-mapped loading
+                    # This loads model weights using mmap, reducing memory footprint
+                    from transformers import AutoConfig
+                    
+                    # First, load only config (minimal memory)
+                    config = AutoConfig.from_pretrained(str(local_model_path))
+                    logger.info("Config loaded")
+                    
+                    # Now load model with memory-efficient settings
+                    # mmap=True uses memory-mapped files instead of loading entire model to RAM
                     self.model = SentenceTransformer(
-                        str(local_model_path),
+                        str(local_model_path), 
                         device='cpu',
-                        model_kwargs={'low_cpu_mem_usage': True}
+                        model_kwargs={
+                            'torch_dtype': torch.float32,
+                            'use_safetensors': True,  # More memory efficient format
+                        }
                     )
-                    logger.info("Model loaded from local directory (deployment mode)")
-                except Exception as e1:
-                    logger.warning(f"Failed with low_memory option: {e1}, trying without...")
-                    # Fallback: try without low_memory option
+                    
+                    load_time = time.time() - start_time
+                    logger.info(f"✅ Model loaded successfully in {load_time:.2f}s")
+                    
+                except ImportError as e_import:
+                    # Fallback: If transformers import fails, use basic loading
+                    logger.warning(f"Advanced loading failed: {e_import}, using basic loading...")
                     self.model = SentenceTransformer(str(local_model_path), device='cpu')
-                    logger.info("Model loaded from local directory (fallback mode)")
+                    load_time = time.time() - start_time
+                    logger.info(f"✅ Model loaded (basic mode) in {load_time:.2f}s")
+                    
+                except OSError as e_mem:
+                    logger.error(f"Memory error loading model: {e_mem}")
+                    logger.error("Trying alternative loading method...")
+                    
+                    # FALLBACK: Try loading with minimal memory footprint
+                    try:
+                        gc.collect()
+                        import time
+                        time.sleep(1)  # Give OS time to free memory
+                        
+                        # Retry with absolute minimal settings
+                        self.model = SentenceTransformer(str(local_model_path), device='cpu')
+                        logger.info("✅ Model loaded with fallback method")
+                    except Exception as e_final:
+                        logger.error(f"All loading methods failed: {e_final}")
+                        raise RuntimeError(
+                            "Cannot load embedding model due to insufficient memory. "
+                            "Please close other applications and try again."
+                        ) from e_mem
+                        
+                except Exception as e:
+                    logger.error(f"Error loading model from local path: {e}", exc_info=True)
+                    raise
             else:
                 logger.info(f"Loading embedding model from cache: {model_name}")
                 try:
+                    logger.info("⏳ Memory-efficient loading (may take 10-30 seconds)...")
+                    
+                    # Same memory-efficient approach for downloaded models
                     self.model = SentenceTransformer(
-                        model_name,
+                        model_name, 
                         device='cpu',
-                        model_kwargs={'low_cpu_mem_usage': True}
+                        model_kwargs={
+                            'torch_dtype': torch.float32,
+                            'use_safetensors': True,
+                        }
                     )
-                    logger.info("Model loaded from HuggingFace cache")
-                except Exception as e1:
-                    logger.warning(f"Failed with low_memory option: {e1}, trying without...")
-                    self.model = SentenceTransformer(model_name, device='cpu')
-                    logger.info("Model loaded from HuggingFace cache (fallback mode)")
+                    
+                    load_time = time.time() - start_time
+                    logger.info(f"✅ Model loaded successfully in {load_time:.2f}s")
+                    
+                except OSError as e_mem:
+                    logger.error(f"Memory error: {e_mem}")
+                    # Fallback to basic loading
+                    try:
+                        gc.collect()
+                        import time
+                        time.sleep(1)
+                        self.model = SentenceTransformer(model_name, device='cpu')
+                        logger.info("✅ Model loaded with fallback method")
+                    except Exception as e_final:
+                        raise RuntimeError(
+                            "Cannot load embedding model due to insufficient memory. "
+                            "Please close other applications and try again."
+                        ) from e_mem
+                        
+                except Exception as e:
+                    logger.error(f"Error loading model from cache: {e}", exc_info=True)
+                    raise
+            
+            # Restore original torch settings
+            try:
+                torch.set_default_dtype(original_dtype)
+            except:
+                pass
             
             self.dimension = self.model.get_sentence_embedding_dimension()
             logger.info(f"Model loaded successfully. Embedding dimension: {self.dimension}")

@@ -32,13 +32,15 @@ class SummarizationEngine:
             # Fallback to settings
             actual_ctx = settings.LLM_N_CTX
         
-        # For summarization, use smaller context to avoid memory issues
+        # For summarization, use available context efficiently
+        # Don't limit to 512 - use full available context for better summaries
         # Reserve space for prompt formatting and response
-        default_ctx = min(actual_ctx, 512)
-        self.max_context_tokens = max_context_tokens or max(100, default_ctx - 300)  # More conservative reserve
+        self.max_context_tokens = max_context_tokens or max(100, actual_ctx - 400)  # Reserve 400 tokens for prompt/formatting
         
         self.temperature = temperature or (settings.LLM_TEMPERATURE * 0.8)  # Slightly lower for summaries
-        self.max_tokens = max_tokens or min(settings.LLM_MAX_TOKENS * 2, actual_ctx // 2)  # Don't exceed half of context
+        # Increase max_tokens for better summaries (especially medium and detailed)
+        # Allow up to 60% of context for response, minimum 512 tokens
+        self.max_tokens = max_tokens or min(max(settings.LLM_MAX_TOKENS * 4, 512), int(actual_ctx * 0.6))
         
         # Verify model is loaded
         if not model:
@@ -103,12 +105,20 @@ class SummarizationEngine:
             system_prompt_tokens = estimate_tokens(PromptTemplates.SUMMARIZATION_SYSTEM_PROMPT)
             video_info_tokens = estimate_tokens(f"{video_title or ''} {video_duration or 0}")
             # Llama-3 prompt formatting overhead (tags, headers, etc.)
-            formatting_overhead = min(150, actual_ctx // 4)  # Adaptive based on context size
-            min_response_tokens = 30  # Minimum tokens for response
+            # Adaptive overhead: 150-200 tokens for formatting
+            formatting_overhead = min(200, max(150, actual_ctx // 6))  # Adaptive but reasonable
+            
+            # Reserve tokens based on summary type (medium and detailed need more response space)
+            summary_response_reserve = {
+                "short": 250,
+                "medium": 800,   # Reserve 800 tokens for medium summary response
+                "detailed": 1400  # Reserve 1400 tokens for detailed summary response
+            }
+            min_response_tokens = summary_response_reserve.get(summary_type, 500)
             
             # Calculate max transcript tokens that can fit
             reserved_tokens = system_prompt_tokens + video_info_tokens + formatting_overhead + min_response_tokens
-            max_transcript_tokens = max(20, actual_ctx - reserved_tokens - 10)  # 10 token safety margin
+            max_transcript_tokens = max(100, actual_ctx - reserved_tokens - 20)  # 20 token safety margin
             max_transcript_chars = max_transcript_tokens * 4
             
             logger.debug(
@@ -149,17 +159,49 @@ class SummarizationEngine:
             # Check final prompt size
             estimated_prompt_tokens = estimate_tokens(full_prompt)
             
-            # Calculate available tokens for response
-            available_for_response = max(50, actual_ctx - estimated_prompt_tokens - 10)  # 10 token safety margin
+            # Calculate available tokens for response (more generous for summaries)
+            # Reserve at least the minimum required for summary type
+            summary_min_tokens = {
+                "short": 250,
+                "medium": 800,
+                "detailed": 1400
+            }
+            min_required = summary_min_tokens.get(summary_type, 500)
+            # Calculate available tokens - prioritize response quality
+            safety_margin = 30
+            max_available = actual_ctx - estimated_prompt_tokens - safety_margin
+            available_for_response = max(min_required, max_available)
             
-            # If still too large, reduce transcript more aggressively
-            if estimated_prompt_tokens >= actual_ctx - 50:
+            logger.debug(
+                f"Token allocation for {summary_type}: ctx={actual_ctx}, prompt={estimated_prompt_tokens}, "
+                f"max_available={max_available}, min_required={min_required}, "
+                f"available_for_response={available_for_response}"
+            )
+            
+            # If still too large, reduce transcript more aggressively (but keep minimum response space)
+            if estimated_prompt_tokens >= actual_ctx - min_required:
                 logger.warning(
                     f"Prompt still too large ({estimated_prompt_tokens} tokens). "
-                    f"Reducing transcript more aggressively..."
+                    f"Reducing transcript more aggressively while preserving {min_required} tokens for response..."
                 )
-                # Reduce transcript by 30% and re-format
-                transcript_text = transcript_text[:int(len(transcript_text) * 0.7)]
+                # Calculate how much transcript we can keep
+                # Reserve: system prompt + video info + formatting + min_response
+                max_transcript_tokens_for_prompt = actual_ctx - min_required - 200  # 200 for system/formatting
+                max_transcript_chars_for_prompt = max_transcript_tokens_for_prompt * 4
+                
+                # Reduce transcript but keep more than 70% if possible
+                if len(transcript_text) > max_transcript_chars_for_prompt:
+                    transcript_text = transcript_text[:max_transcript_chars_for_prompt]
+                    # Try to truncate at sentence boundary
+                    last_period = transcript_text.rfind('.')
+                    last_exclamation = transcript_text.rfind('!')
+                    last_question = transcript_text.rfind('?')
+                    last_sentence = max(last_period, last_exclamation, last_question)
+                    if last_sentence > max_transcript_chars_for_prompt * 0.8:
+                        transcript_text = transcript_text[:last_sentence + 1]
+                    
+                    logger.info(f"Reduced transcript to {len(transcript_text)} chars to fit context window")
+                
                 user_message = PromptTemplates.format_summarization_prompt(
                     transcript_text=transcript_text,
                     summary_type=summary_type,
@@ -172,22 +214,54 @@ class SummarizationEngine:
                     user_message=user_message
                 )
                 estimated_prompt_tokens = estimate_tokens(full_prompt)
-                available_for_response = max(50, actual_ctx - estimated_prompt_tokens - 10)
+                max_available_after_reduction = actual_ctx - estimated_prompt_tokens - safety_margin
+                available_for_response = max(min_required, max_available_after_reduction)
+                logger.debug(f"After transcript reduction: prompt={estimated_prompt_tokens}, available={available_for_response}")
             
             # Optimize max_tokens based on summary type and available context
+            # Calculate tokens needed: ~0.75 words per token
+            # Short: 150 words ≈ 200 tokens
+            # Medium: 550 words ≈ 750 tokens
+            # Detailed: 1000 words ≈ 1300 tokens
+            # Calculate required tokens based on word count (1 word ≈ 1.33 tokens, ~0.75 words per token)
             summary_max_tokens = {
-                "short": min(200, available_for_response),
-                "medium": min(500, available_for_response),  # Increased from 400 to 500 for better medium summaries
-                "detailed": min(self.max_tokens, available_for_response)
+                "short": min(250, available_for_response),  # ~150 words ≈ 200 tokens
+                "medium": min(900, available_for_response),  # ~550 words ≈ 750 tokens - increased to 900 for buffer
+                "detailed": min(max(1500, self.max_tokens), available_for_response)  # ~1000 words ≈ 1300 tokens - increased to 1500 for buffer
             }
             actual_max_tokens = summary_max_tokens.get(summary_type, available_for_response)
             
+            # Ensure we don't go below minimum required
+            min_tokens_map = {"short": 200, "medium": 700, "detailed": 1200}
+            min_tokens = min_tokens_map.get(summary_type, 500)
+            actual_max_tokens = max(min_tokens, actual_max_tokens)
+            
+            logger.info(
+                f"Token allocation for {summary_type} summary: "
+                f"requested={summary_max_tokens.get(summary_type)}, "
+                f"available={available_for_response}, "
+                f"final_max_tokens={actual_max_tokens}"
+            )
+            
             # Final safety check: ensure prompt + response <= context
+            # But prioritize response quality - only reduce if absolutely necessary
             if estimated_prompt_tokens + actual_max_tokens > actual_ctx:
-                actual_max_tokens = max(30, actual_ctx - estimated_prompt_tokens - 5)
+                # Calculate safe max - leave at least 10 tokens buffer
+                safe_max = actual_ctx - estimated_prompt_tokens - 10
+                
+                # Don't reduce below minimum required for summary type
+                min_required_tokens = {
+                    "short": 200,
+                    "medium": 600,   # Minimum 600 for proper medium summary
+                    "detailed": 1000  # Minimum 1000 for proper detailed summary
+                }
+                min_required = min_required_tokens.get(summary_type, 500)
+                
+                actual_max_tokens = max(min_required, safe_max)
                 logger.warning(
-                    f"Final adjustment: max_tokens={actual_max_tokens} "
-                    f"(prompt: {estimated_prompt_tokens}, context: {actual_ctx})"
+                    f"Context window adjustment: max_tokens={actual_max_tokens} "
+                    f"(prompt: {estimated_prompt_tokens}, context: {actual_ctx}, "
+                    f"requested: {summary_max_tokens.get(summary_type)}, min_required: {min_required})"
                 )
             
             # Double-check we're not exceeding
@@ -209,15 +283,40 @@ class SummarizationEngine:
                 f"Generating {summary_type} summary "
                 f"(max_tokens: {actual_max_tokens}, temp: {actual_temperature:.2f})..."
             )
+            # Generate response with explicit stop sequences (avoid early stopping)
+            # Use minimal stop sequences to prevent cutting off summaries
+            stop_sequences = ["<|eot_id|>", "<|end_of_text|>"]  # Don't stop on newlines
+            
             response = generate_response(
                 prompt=full_prompt,
                 max_tokens=actual_max_tokens,
                 temperature=actual_temperature,
                 top_p=settings.LLM_TOP_P,
-                repeat_penalty=settings.LLM_REPEAT_PENALTY
+                repeat_penalty=settings.LLM_REPEAT_PENALTY,
+                stop=stop_sequences
             )
             
             summary_text = response.get("text", "").strip()
+            finish_reason = response.get("finish_reason", "unknown")
+            tokens_generated = response.get("tokens_generated", 0)
+            
+            # Check if summary was cut off due to length limit
+            if finish_reason == "length" or (finish_reason == "stop" and tokens_generated >= actual_max_tokens * 0.95):
+                logger.warning(
+                    f"Summary may be incomplete: finish_reason={finish_reason}, "
+                    f"tokens_generated={tokens_generated}/{actual_max_tokens}, "
+                    f"summary_type={summary_type}"
+                )
+                # If summary seems incomplete (cut off in middle), log warning
+                if summary_text and not summary_text.rstrip().endswith(('.', '!', '?', '-', '*', '•')):
+                    # Check if last sentence is complete
+                    last_sentence_end = max(
+                        summary_text.rfind('.'),
+                        summary_text.rfind('!'),
+                        summary_text.rfind('?')
+                    )
+                    if last_sentence_end < len(summary_text) * 0.8:  # If last period is before 80% of text
+                        logger.warning("Summary appears to be cut off mid-sentence. Consider increasing max_tokens or context window.")
             
             cleaned_lines = []
             for line in summary_text.split('\n'):
@@ -244,7 +343,26 @@ class SummarizationEngine:
                 "finish_reason": response.get("finish_reason", "unknown")
             }
             
-            logger.info(f"Generated {summary_type} summary using {result['tokens_used']} tokens")
+            logger.info(
+                f"Generated {summary_type} summary using {result['tokens_used']} tokens "
+                f"(generated: {result['tokens_generated']}/{actual_max_tokens}, finish_reason: {finish_reason})"
+            )
+            
+            # Log warning if summary seems too short for its type
+            summary_length_check = {
+                "short": 100,    # Minimum ~100 words
+                "medium": 400,   # Minimum ~400 words (should be 450-550)
+                "detailed": 700  # Minimum ~700 words (should be 800-1000)
+            }
+            min_expected_words = summary_length_check.get(summary_type, 200)
+            actual_words = len(summary_text.split())
+            
+            if actual_words < min_expected_words:
+                logger.warning(
+                    f"Summary may be too short: {actual_words} words generated "
+                    f"(expected minimum: {min_expected_words} words for {summary_type} summary). "
+                    f"finish_reason={finish_reason}, tokens_generated={tokens_generated}"
+                )
             
             return result
             

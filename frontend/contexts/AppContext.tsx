@@ -47,20 +47,41 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [currentChatContext, setChatContext] = useState<{ pdfId?: number; videoId?: string } | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [activeTab, setActiveTab] = useState<'pdf' | 'youtube' | 'chat' | 'summary'>('chat');
+  const authInitializedRef = React.useRef(false);
 
-  // Initialize auth from cookies
-  const initializeAuth = useCallback(() => {
+  // Initialize auth from cookies and fetch user info
+  const initializeAuth = useCallback(async () => {
+    // Prevent multiple simultaneous calls
+    if (authInitializedRef.current) return;
+    authInitializedRef.current = true;
+    
     if (typeof window !== 'undefined') {
       const token = authService.getToken();
       
       if (token) {
         setAuthenticated(true);
-        // User can be fetched from API if needed
+        // Always try to fetch user info to ensure it's up to date
+        try {
+          const userInfo = await authService.getCurrentUser();
+          if (userInfo) {
+            setUser(userInfo);
+          } else {
+            // If fetching user fails, token might be invalid
+            setAuthenticated(false);
+            setUser(null);
+          }
+        } catch (error) {
+          console.error('Failed to fetch user info:', error);
+          setAuthenticated(false);
+          setUser(null);
+        }
       } else {
         setAuthenticated(false);
         setUser(null);
       }
     }
+    
+    authInitializedRef.current = false;
   }, []);
 
   // Load context from localStorage (but NOT messages - messages are loaded per context)
@@ -77,6 +98,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       initializeAuth();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Clear messages when context changes (don't persist messages across different videos/PDFs)

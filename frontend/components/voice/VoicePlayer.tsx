@@ -10,15 +10,17 @@ interface VoicePlayerProps {
   text: string;
 }
 
-
 export const VoicePlayer: React.FC<VoicePlayerProps> = ({ text }) => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const isMounted = useRef(true);
 
   // Cleanup function - stop audio when component unmounts or text changes
   useEffect(() => {
+    isMounted.current = true;
     return () => {
+      isMounted.current = false;
       // Component unmounting - stop audio immediately
       if (audioRef.current) {
         audioRef.current.pause();
@@ -44,36 +46,44 @@ export const VoicePlayer: React.FC<VoicePlayerProps> = ({ text }) => {
     if (!text || !text.trim()) {
       return 'en';
     }
-    
+
     // Urdu Unicode ranges
     const urduPattern = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
     // Hindi Unicode ranges
     const hindiPattern = /[\u0900-\u097F\u1CD0-\u1CFF\uA8E0-\uA8FF]/;
-    
+
     // Check for Urdu characters
     if (urduPattern.test(text)) {
       return 'ur';
     }
-    
+
     // Check for Hindi characters
     if (hindiPattern.test(text)) {
       return 'hi';
     }
-    
+
     // Check for common Urdu words (Roman Urdu)
-    const romanUrduWords = ['hai', 'hain', 'ho', 'hoga', 'hogi', 'tha', 'thi', 'the', 'kya', 'kia', 
-                            'ky', 'ka', 'ki', 'ke', 'ko', 'se', 'mein', 'aur', 'ya', 'to', 'bhi',
-                            'bahut', 'zyada', 'kam', 'han', 'nahi', 'nahin', 'ji', 'yeh', 'woh',
-                            'yahan', 'wahan', 'ab', 'lekin', 'magar', 'par', 'tak', 'kyun',
-                            'kis', 'kaun', 'kab', 'kahan', 'kaise', 'mera', 'meri', 'mere'];
+    const romanUrduWords = ['hai', 'hain', 'ho', 'hoga', 'hogi', 'tha', 'thi', 'the', 'kya', 'kia',
+      'ky', 'ka', 'ki', 'ke', 'ko', 'se', 'mein', 'aur', 'ya', 'to', 'bhi',
+      'bahut', 'zyada', 'kam', 'han', 'nahi', 'nahin', 'ji', 'yeh', 'woh',
+      'yahan', 'wahan', 'ab', 'lekin', 'magar', 'par', 'tak', 'kyun',
+      'kis', 'kaun', 'kab', 'kahan', 'kaise', 'mera', 'meri', 'mere'];
     const textLower = text.toLowerCase();
     const urduWordCount = romanUrduWords.filter(word => textLower.includes(word)).length;
-    
+
     if (urduWordCount >= 2) {
       return 'ur';
     }
-    
+
     return 'en';
+  };
+
+  const handleStop = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      setIsPlaying(false);
+    }
   };
 
   const handlePlay = async () => {
@@ -90,10 +100,15 @@ export const VoicePlayer: React.FC<VoicePlayerProps> = ({ text }) => {
     setIsLoading(true);
     try {
       const language = detectLanguage(text);
-      const response = await speechAPI.synthesize(text, undefined, language, 15);
-      
+      // Use backend's default speaker (speaker 1 = clearer voice)
+      // Don't specify speaker_idx to use backend's default setting
+      const response = await speechAPI.synthesize(text, undefined, language, undefined);
+
+      // Check if component is still mounted after async call
+      if (!isMounted.current) return;
+
       const audioData = response.data.audio || response.data.audio_url;
-      
+
       if (!audioData) {
         toast.error('No audio data received');
         setIsLoading(false);
@@ -104,66 +119,74 @@ export const VoicePlayer: React.FC<VoicePlayerProps> = ({ text }) => {
         audioRef.current.pause();
         audioRef.current = null;
       }
-      
+
       const audio = new Audio(audioData);
       audioRef.current = audio;
-      
-      audio.onplay = () => {
-        setIsPlaying(true);
-        setIsLoading(false);
-      };
-      
-      audio.onended = () => {
-        setIsPlaying(false);
-        audioRef.current = null;
-      };
-      
-      audio.onpause = () => {
-        setIsPlaying(false);
-      };
-      
-      audio.onerror = (e) => {
-        setIsPlaying(false);
-        setIsLoading(false);
-        audioRef.current = null;
-        toast.error('Failed to play audio');
-        console.error('Audio playback error:', e);
-      };
-      
-      await audio.play();
-    } catch (error: any) {
-      setIsLoading(false);
-      toast.error(error.response?.data?.detail || 'Failed to synthesize speech');
-      console.error('TTS synthesis error:', error);
-    }
-  };
 
-  const handleStop = () => {
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
-      setIsPlaying(false);
+      // Backend already slows audio by 67% for clarity
+      // No need for additional frontend slowing
+      audio.playbackRate = 1.0;  // Normal playback (backend handles slowing)
+
+      audio.onplay = () => {
+        if (isMounted.current) {
+          setIsPlaying(true);
+          setIsLoading(false);
+        }
+      };
+
+      audio.onended = () => {
+        if (isMounted.current) {
+          setIsPlaying(false);
+          audioRef.current = null;
+        }
+      };
+
+      audio.onpause = () => {
+        if (isMounted.current) {
+          setIsPlaying(false);
+        }
+      };
+
+      audio.onerror = (e) => {
+        if (isMounted.current) {
+          setIsPlaying(false);
+          setIsLoading(false);
+          audioRef.current = null;
+          toast.error('Failed to play audio');
+          console.error('Audio playback error:', e);
+        }
+      };
+
+      // Final check before playing
+      if (isMounted.current) {
+        await audio.play();
+      }
+    } catch (error: any) {
+      if (isMounted.current) {
+        setIsLoading(false);
+        toast.error(error.response?.data?.detail || 'Failed to synthesize speech');
+        console.error('TTS synthesis error:', error);
+      }
     }
   };
 
   return (
     <Button
-        variant="outline"
-        size="sm"
-        onClick={isPlaying ? handleStop : handlePlay}
-        disabled={isLoading || !text.trim()}
-        className="flex items-center gap-2"
-        title={isPlaying ? "Stop playback" : "Play audio"}
-      >
-        {isLoading ? (
-          <Loader2 className="w-4 h-4 animate-spin" />
-        ) : isPlaying ? (
-          <VolumeX className="w-4 h-4" />
-        ) : (
-          <Volume2 className="w-4 h-4" />
-        )}
-        {isLoading ? 'Loading...' : isPlaying ? 'Stop' : 'Speak'}
-      </Button>
+      variant="outline"
+      size="sm"
+      onClick={isPlaying ? handleStop : handlePlay}
+      disabled={isLoading || !text.trim()}
+      className="flex items-center gap-2"
+      title={isPlaying ? "Stop playback" : "Play audio"}
+    >
+      {isLoading ? (
+        <Loader2 className="w-4 h-4 animate-spin" />
+      ) : isPlaying ? (
+        <VolumeX className="w-4 h-4" />
+      ) : (
+        <Volume2 className="w-4 h-4" />
+      )}
+      {isLoading ? 'Loading...' : isPlaying ? 'Stop' : 'Speak'}
+    </Button>
   );
 };
-

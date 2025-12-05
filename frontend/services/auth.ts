@@ -51,13 +51,6 @@ class AuthService {
       // Save token in cookie - will be sent via Authorization header in all API requests
       this.setCookie(this.cookieName, access_token, 30);
       
-      // Verify cookie was saved
-      const savedToken = this.getCookie(this.cookieName);
-      if (savedToken) {
-        console.log('[Auth Service] Token saved successfully in cookie:', savedToken.substring(0, 30) + '...');
-      } else {
-        console.error('[Auth Service] Failed to save token in cookie!');
-      }
       
       return { token: access_token, user: { username, email: '' } };
     } catch (error: any) {
@@ -89,6 +82,17 @@ class AuthService {
   getToken(): string | null {
     // Only use cookies, no localStorage
     return this.getCookie(this.cookieName);
+  }
+
+  async getCurrentUser(): Promise<User | null> {
+    try {
+      const response = await authAPI.getCurrentUser();
+      const { username, email } = response.data;
+      return { username, email };
+    } catch (error: any) {
+      console.error('Failed to get current user:', error);
+      return null;
+    }
   }
 
   getUser(): User | null {
