@@ -15,14 +15,15 @@ interface AppState {
   // Auth
   user: User | null;
   isAuthenticated: boolean;
-  
+
   // Chat
   messages: ChatMessage[];
   currentChatContext: { pdfId?: number; videoId?: string } | null;
-  
+
   // UI State
   sidebarOpen: boolean;
   activeTab: 'pdf' | 'youtube' | 'chat' | 'summary';
+  refreshHistoryTrigger: number;
 }
 
 interface AppContextType extends AppState {
@@ -36,6 +37,8 @@ interface AppContextType extends AppState {
   setSidebarOpen: (open: boolean) => void;
   setActiveTab: (tab: 'pdf' | 'youtube' | 'chat' | 'summary') => void;
   initializeAuth: () => void;
+  refreshHistoryTrigger: number;
+  refreshHistory: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -47,17 +50,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [currentChatContext, setChatContext] = useState<{ pdfId?: number; videoId?: string } | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [activeTab, setActiveTab] = useState<'pdf' | 'youtube' | 'chat' | 'summary'>('chat');
+  const [refreshHistoryTrigger, setRefreshHistoryTrigger] = useState(0);
   const authInitializedRef = React.useRef(false);
+
+  // ... (auth initialization code) ...
+
+  const refreshHistory = useCallback(() => {
+    setRefreshHistoryTrigger(prev => prev + 1);
+  }, []);
 
   // Initialize auth from cookies and fetch user info
   const initializeAuth = useCallback(async () => {
     // Prevent multiple simultaneous calls
     if (authInitializedRef.current) return;
     authInitializedRef.current = true;
-    
+
     if (typeof window !== 'undefined') {
       const token = authService.getToken();
-      
+
       if (token) {
         setAuthenticated(true);
         // Always try to fetch user info to ensure it's up to date
@@ -80,7 +90,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setUser(null);
       }
     }
-    
+
     authInitializedRef.current = false;
   }, []);
 
@@ -151,6 +161,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setSidebarOpen,
     setActiveTab,
     initializeAuth,
+    refreshHistoryTrigger,
+    refreshHistory,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

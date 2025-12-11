@@ -28,7 +28,7 @@ const menuItems = [
 export const Sidebar = () => {
   const router = useRouter();
   const pathname = usePathname();
-  const { sidebarOpen, setSidebarOpen, user, setAuthenticated, setUser } = useApp();
+  const { sidebarOpen, setSidebarOpen, user, setAuthenticated, setUser, refreshHistoryTrigger } = useApp();
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
@@ -36,7 +36,7 @@ export const Sidebar = () => {
     if (user) {
       loadHistory();
     }
-  }, [user, pathname]); // Reload history when path changes (e.g. after processing new video)
+  }, [user, pathname, refreshHistoryTrigger]); // Reload history when path changes or refresh triggered
 
   const loadHistory = async () => {
     try {

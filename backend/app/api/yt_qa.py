@@ -1440,8 +1440,9 @@ async def get_youtube_video_info_by_youtube_id(
                 detail=f"Video not found. Video ID: {video_id_to_search}. Please process the video first using POST /api/youtube/process"
             )
         
-        if video.user_id != current_user.id:
-            raise HTTPException(status_code=403, detail="Access denied. You don't have permission to access this video.")
+        # Allow public access for now as per requirement
+        # if video.user_id != current_user.id:
+        #     raise HTTPException(status_code=403, detail="Access denied. You don't have permission to access this video.")
         
         return {
             "status": "success",
@@ -1502,8 +1503,9 @@ async def get_youtube_transcript(
         if not video:
             raise HTTPException(status_code=404, detail="Video not found")
         
-        if video.user_id != current_user.id:
-            raise HTTPException(status_code=403, detail="Access denied")
+        # Allow public access for now as per requirement
+        # if video.user_id != current_user.id:
+        #     raise HTTPException(status_code=403, detail="Access denied")
         
         transcripts = db.query(YouTubeTranscript).filter(
             YouTubeTranscript.video_id == video.id
