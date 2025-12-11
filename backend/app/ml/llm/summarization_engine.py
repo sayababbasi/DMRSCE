@@ -108,11 +108,11 @@ class SummarizationEngine:
             # Adaptive overhead: 150-200 tokens for formatting
             formatting_overhead = min(200, max(150, actual_ctx // 6))  # Adaptive but reasonable
             
-            # Reserve tokens based on summary type (medium and detailed need more response space)
+            # Reserve tokens based on summary type (reduced for faster CPU processing)
             summary_response_reserve = {
                 "short": 250,
-                "medium": 800,   # Reserve 800 tokens for medium summary response
-                "detailed": 1400  # Reserve 1400 tokens for detailed summary response
+                "medium": 600,   # Reduced from 800 for speed (~25% faster)
+                "detailed": 1000  # Reduced from 1400 for speed (~30% faster)
             }
             min_response_tokens = summary_response_reserve.get(summary_type, 500)
             
@@ -163,8 +163,8 @@ class SummarizationEngine:
             # Reserve at least the minimum required for summary type
             summary_min_tokens = {
                 "short": 250,
-                "medium": 800,
-                "detailed": 1400
+                "medium": 600,
+                "detailed": 1000
             }
             min_required = summary_min_tokens.get(summary_type, 500)
             # Calculate available tokens - prioritize response quality
@@ -221,18 +221,17 @@ class SummarizationEngine:
             # Optimize max_tokens based on summary type and available context
             # Calculate tokens needed: ~0.75 words per token
             # Short: 150 words ≈ 200 tokens
-            # Medium: 550 words ≈ 750 tokens
-            # Detailed: 1000 words ≈ 1300 tokens
-            # Calculate required tokens based on word count (1 word ≈ 1.33 tokens, ~0.75 words per token)
+            # Medium: 400 words ≈ 550 tokens (Reduced target)
+            # Detailed: 700 words ≈ 1000 tokens (Reduced target)
             summary_max_tokens = {
-                "short": min(250, available_for_response),  # ~150 words ≈ 200 tokens
-                "medium": min(900, available_for_response),  # ~550 words ≈ 750 tokens - increased to 900 for buffer
-                "detailed": min(max(1500, self.max_tokens), available_for_response)  # ~1000 words ≈ 1300 tokens - increased to 1500 for buffer
+                "short": min(250, available_for_response),
+                "medium": min(700, available_for_response),   # Reduced from 900
+                "detailed": min(max(1100, self.max_tokens), available_for_response) # Reduced from 1500
             }
             actual_max_tokens = summary_max_tokens.get(summary_type, available_for_response)
             
             # Ensure we don't go below minimum required
-            min_tokens_map = {"short": 200, "medium": 700, "detailed": 1200}
+            min_tokens_map = {"short": 200, "medium": 500, "detailed": 900} # Reduced minimums
             min_tokens = min_tokens_map.get(summary_type, 500)
             actual_max_tokens = max(min_tokens, actual_max_tokens)
             
@@ -265,11 +264,40 @@ class SummarizationEngine:
                 )
             
             # Double-check we're not exceeding
-            if estimated_prompt_tokens + actual_max_tokens > actual_ctx:
-                raise RuntimeError(
-                    f"Cannot fit prompt ({estimated_prompt_tokens} tokens) + response ({actual_max_tokens} tokens) "
-                    f"within context window ({actual_ctx} tokens). Context window too small."
+                # FORCE truncation instead of erroring
+                logger.warning(
+                    f"Still exceeding context: prompt={estimated_prompt_tokens} + response={actual_max_tokens} > {actual_ctx}. "
+                    "Forcing aggressive truncation."
                 )
+                
+                # Calculate absolute maximum transcript tokens allowed
+                # context - response - safety - system/overhead
+                absolute_max_transcript_tokens = actual_ctx - actual_max_tokens - 250
+                if absolute_max_transcript_tokens < 100:
+                    # If we have literally no space, we have to reduce response reservation
+                    actual_max_tokens = max(200, int(actual_ctx * 0.3))
+                    absolute_max_transcript_tokens = actual_ctx - actual_max_tokens - 250
+                
+                max_chars = absolute_max_transcript_tokens * 4
+                if len(transcript_text) > max_chars:
+                    transcript_text = transcript_text[:max_chars]
+                    # Attempt sentence boundary
+                    last_p = max(transcript_text.rfind('.'), transcript_text.rfind('!'), transcript_text.rfind('?'))
+                    if last_p > max_chars * 0.8:
+                        transcript_text = transcript_text[:last_p + 1]
+                    
+                    # Re-format (this is expensive but necessary to avoid crash)
+                    user_message = PromptTemplates.format_summarization_prompt(
+                        transcript_text=transcript_text,
+                        summary_type=summary_type,
+                        video_title=video_title,
+                        video_duration=video_duration,
+                        include_sections=True
+                    )
+                    full_prompt = format_llama_prompt(
+                        system_prompt=PromptTemplates.SUMMARIZATION_SYSTEM_PROMPT,
+                        user_message=user_message
+                    )
             
             # Adjust temperature slightly for faster convergence
             summary_temperature = {

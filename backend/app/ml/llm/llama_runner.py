@@ -254,15 +254,15 @@ def _load_llama_model() -> Optional[Llama]:
             n_threads = int(os.getenv("LLAMA_N_THREADS", settings.LLM_N_THREADS))
             n_gpu_layers = int(os.getenv("LLAMA_N_GPU_LAYERS", settings.LLM_N_GPU_LAYERS))
             
-            # Allow larger context windows for better summaries (up to 4096)
-            # Only reduce if extremely large (4096+) for memory safety
-            if n_ctx > 4096:
-                logger.warning(f"n_ctx={n_ctx} is very large, capping at 4096 for memory safety")
+            # Allow larger context windows for better summaries (up to 8192)
+            # Only reduce if extremely large (8192+) for memory safety on typical consumer hardware
+            if n_ctx > 8192:
+                logger.warning(f"n_ctx={n_ctx} is very large, capping at 8192 for memory safety")
+                n_ctx = 8192
+            elif n_ctx < 4096:
+                # 2048 is okay, but 4096 is standard for Llama 3
+                logger.info(f"n_ctx={n_ctx} is small, increasing to 4096 for better summarization")
                 n_ctx = 4096
-            elif n_ctx < 2048:
-                # 512 is too small for RAG/QA. 2048 is a safe minimum for Llama-3.
-                logger.info(f"n_ctx={n_ctx} is too small for QA, increasing to 2048")
-                n_ctx = 2048
             
             try:
                 import torch
@@ -278,8 +278,8 @@ def _load_llama_model() -> Optional[Llama]:
                 gc.collect()
                 
                 # Optimize batch size for CPU performance
-                # Smaller batch = faster on CPU but slightly more memory efficient
-                optimal_batch = 64 if n_gpu_layers == 0 else 128  # CPU vs GPU optimized
+                # Larger batch size (512) is significantly faster for prompt processing (prefill) on CPU
+                optimal_batch = 512  # Standard default for llama.cpp
                 
                 _llama_model = Llama(
                     model_path=str(model_path),
@@ -289,8 +289,8 @@ def _load_llama_model() -> Optional[Llama]:
                     verbose=False,
                     use_mmap=True,  # Memory-mapped file loading
                     use_mlock=False,
-                    n_batch=optimal_batch,  # Optimized for CPU
-                    n_ubatch=optimal_batch,  # Match batch size
+                    n_batch=optimal_batch,
+                    n_ubatch=optimal_batch,
                     logits_all=False,  # Don't compute logits for all tokens
                     embedding=False,
                     # Rope scaling for better long context (if supported)

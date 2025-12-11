@@ -1,5 +1,6 @@
 import axios from 'axios';
 
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 const api = axios.create({
@@ -27,7 +28,7 @@ api.interceptors.request.use((config) => {
   if (!config.headers) {
     config.headers = {} as any;
   }
-  
+
   // Read token from cookies and add to Authorization header
   const token = getCookie('access_token');
   if (token && token.trim()) {
@@ -37,8 +38,8 @@ api.interceptors.request.use((config) => {
     if (config.headers.set) {
       config.headers.set('Authorization', `Bearer ${token}`);
     }
-          } else {
-            // Don't send request without token for protected routes (except auth routes)
+  } else {
+    // Don't send request without token for protected routes (except auth routes)
     if (config.url && !config.url.includes('/auth/login') && !config.url.includes('/auth/signup') && !config.url.includes('/health')) {
       console.error('[API Request] Missing token for protected route:', config.url);
     }
@@ -47,6 +48,7 @@ api.interceptors.request.use((config) => {
 }, (error) => {
   return Promise.reject(error);
 });
+
 // Helper function to delete cookie
 const deleteCookie = (name: string): void => {
   if (typeof window === 'undefined') return;
@@ -109,9 +111,9 @@ export const youtubeAPI = {
       timeout: 60 * 60 * 1000, // 60 minutes timeout for video processing
     }),
   qa: (query: string, videoId?: string, includeSources?: boolean, saveHistory?: boolean) =>
-    api.post('/api/youtube/qa', { 
-      query, 
-      youtube_video_id: videoId, 
+    api.post('/api/youtube/qa', {
+      query,
+      youtube_video_id: videoId,
       include_sources: includeSources ?? true,
       save_history: saveHistory ?? true,
       use_llm: true
@@ -121,13 +123,13 @@ export const youtubeAPI = {
     summaryType?: string,
     options?: { saveHistory?: boolean; useSections?: boolean; force?: boolean; signal?: AbortSignal }
   ) =>
-    api.post('/api/youtube/summarize', { 
-      youtube_video_id: videoId, 
+    api.post('/api/youtube/summarize', {
+      youtube_video_id: videoId,
       summary_type: summaryType || 'medium',
       save_history: options?.saveHistory ?? true,
       use_sections: options?.useSections ?? false,
       force: options?.force ?? false
-    }, { 
+    }, {
       signal: options?.signal,
       timeout: 60 * 60 * 1000, // 60 minutes timeout for summarization
     }),
@@ -152,9 +154,9 @@ export const youtubeAPI = {
     }
     return api.get('/api/youtube/qa/history', { params });
   },
-  getSummaryHistory: (userId: number, videoId?: string) => 
-    api.get('/api/youtube/summarize/history', { 
-      params: { user_id: userId, youtube_video_id: videoId } 
+  getSummaryHistory: (userId: number, videoId?: string) =>
+    api.get('/api/youtube/summarize/history', {
+      params: { user_id: userId, youtube_video_id: videoId }
     }),
   getTranscript: (videoId: string) =>
     api.get(`/api/youtube/transcript/${videoId}`),
@@ -176,9 +178,9 @@ export const speechAPI = {
     });
   },
   synthesize: (text: string, voice?: string, language?: string, speakerIdx?: number) =>
-    api.post('/api/speech/synthesize', { 
-      text, 
-      voice: voice || 'default', 
+    api.post('/api/speech/synthesize', {
+      text,
+      voice: voice || 'default',
       language: language || 'en',
       speaker_idx: speakerIdx !== undefined ? speakerIdx : undefined
     }),
@@ -186,5 +188,9 @@ export const speechAPI = {
 };
 
 export const healthCheck = () => api.get('/health');
+
+// Export all APIs
+// authAPI, youtubeAPI etc are already exported inline
+
 
 export default api;

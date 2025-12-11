@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { youtubeAPI } from '@/services/api';
 import { useApp } from '@/contexts/AppContext';
 import toast from 'react-hot-toast';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import { SummaryModal } from './SummaryModal';
 import { SummaryTypeModal } from './SummaryTypeModal';
@@ -34,6 +34,8 @@ export const YouTubeList: React.FC = () => {
   const [videos, setVideos] = useState<YouTubeVideo[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [highlightedVideoId, setHighlightedVideoId] = useState<string | null>(null);
+
   const [summaryTypeModal, setSummaryTypeModal] = useState<{
     isOpen: boolean;
     videoId: string | null;
@@ -71,10 +73,39 @@ export const YouTubeList: React.FC = () => {
   const summaryCacheRef = useRef<Map<string, boolean>>(new Map());
   const { setChatContext, user } = useApp();
   const router = useRouter();
+  const searchParams = useSearchParams();
 
   useEffect(() => {
     loadVideos();
   }, []);
+
+  // Handle highlighting and scrolling when videos are loaded and ID param exists
+  useEffect(() => {
+    const targetVideoId = searchParams.get('id');
+    if (!loading && videos.length > 0 && targetVideoId) {
+      // Find the video (targetVideoId is the youtube string ID, e.g. dQw4w9WgXcQ)
+      const targetVideo = videos.find(v => v.video_id === targetVideoId);
+
+      if (targetVideo) {
+        setHighlightedVideoId(targetVideoId);
+
+        // Short delay to ensure DOM is ready
+        setTimeout(() => {
+          const element = document.getElementById(`video-${targetVideoId}`);
+          if (element) {
+            element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+            // Remove highlight after 3 seconds
+            setTimeout(() => {
+              setHighlightedVideoId(null);
+              // Optional: Clear URL param without reload
+              // router.replace('/dashboard/youtube', { scroll: false });
+            }, 3000);
+          }
+        }, 100);
+      }
+    }
+  }, [loading, videos, searchParams]);
 
   const loadVideos = async () => {
     try {
@@ -88,14 +119,14 @@ export const YouTubeList: React.FC = () => {
       } else if (response.data?.data && Array.isArray(response.data.data)) {
         videosData = response.data.data;
       }
-      
+
       // Ensure all videos have proper structure
       videosData = videosData.map((video: any) => ({
         ...video,
         video_id: video.video_id || video.youtube_video_id || video.id?.toString(),
         duration_seconds: video.duration_seconds || video.duration,
       }));
-      
+
       setVideos(videosData);
     } catch (error: any) {
       console.error('Failed to load videos:', error);
@@ -125,22 +156,22 @@ export const YouTubeList: React.FC = () => {
     if (!durationSeconds) {
       return summaryType === 'short' ? 90 : summaryType === 'medium' ? 120 : 150;
     }
-    
+
     const durationMinutes = durationSeconds / 60;
-    
+
     // Base time per minute of video
     const baseTimePerMinute = {
       short: 20,    // 20 seconds per minute
       medium: 30,   // 30 seconds per minute
       detailed: 45   // 45 seconds per minute
     };
-    
+
     const estimated = Math.ceil(durationMinutes * baseTimePerMinute[summaryType]);
-    
+
     // Minimum and maximum bounds (increased by 30 seconds)
     const minTime = summaryType === 'short' ? 90 : summaryType === 'medium' ? 120 : 150;
     const maxTime = summaryType === 'short' ? 210 : summaryType === 'medium' ? 330 : 630;
-    
+
     return Math.max(minTime, Math.min(maxTime, estimated));
   };
 
@@ -179,8 +210,9 @@ export const YouTubeList: React.FC = () => {
       videoId,
       videoTitle: video?.title,
       videoDuration,
+      videoDurationSeconds: videoDuration,
       summaryType: type,
-    });
+    } as any); // Type cast for videoDurationSeconds if not strictly in interface
     setSummarizing(videoId);
 
     abortControllerRef.current = new AbortController();
@@ -194,7 +226,7 @@ export const YouTubeList: React.FC = () => {
     }
 
     const video = videos.find(v => v.video_id === videoId);
-    
+
     // Open summary type selection modal
     setSummaryTypeModal({
       isOpen: true,
@@ -252,28 +284,28 @@ export const YouTubeList: React.FC = () => {
     try {
       // Call API with abort signal
       const response = await youtubeAPI.summarize(
-        videoId, 
-        summaryType, 
+        videoId,
+        summaryType,
         {
           saveHistory: true,
           signal: abortControllerRef.current?.signal,
         }
       );
-      
+
       // Close modal and show success
       setSummaryModal({ isOpen: false, videoId: null, summaryType: undefined });
       setSummarizing(null);
       toast.success('Summary generated and saved!');
       summaryCacheRef.current.set(summaryCacheKey(videoId, summaryType), true);
-      
+
       // Navigate to summary page
       router.push(`/dashboard/summary?video=${videoId}&type=${summaryType}`);
     } catch (error: any) {
       // Only show error if not cancelled
-      const isAborted = error.name === 'AbortError' || 
-                       error.code === 'ERR_CANCELED' ||
-                       (abortControllerRef.current?.signal.aborted);
-      
+      const isAborted = error.name === 'AbortError' ||
+        error.code === 'ERR_CANCELED' ||
+        (abortControllerRef.current?.signal.aborted);
+
       if (!isAborted) {
         setSummaryModal({ isOpen: false, videoId: null, summaryType: undefined });
         setSummarizing(null);
@@ -301,8 +333,8 @@ export const YouTubeList: React.FC = () => {
   };
 
   const filteredVideos = videos.filter((video) =>
-    (video.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-     video.channel_name?.toLowerCase().includes(searchQuery.toLowerCase()))
+  (video.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    video.channel_name?.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
   if (loading) {
@@ -345,9 +377,13 @@ export const YouTubeList: React.FC = () => {
           {filteredVideos.map((video) => (
             <motion.div
               key={video.id}
+              id={`video-${video.video_id}`} // Add ID for scrolling
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="border border-gray-200 rounded-lg overflow-hidden hover:shadow-md transition-shadow"
+              className={`border rounded-lg overflow-hidden transition-all duration-300 ${highlightedVideoId === video.video_id
+                  ? 'border-primary-500 shadow-xl ring-2 ring-primary-500 ring-offset-2 scale-[1.02]'
+                  : 'border-gray-200 hover:shadow-md'
+                }`}
             >
               <div className="flex gap-4 p-4">
                 {video.video_id ? (
@@ -373,7 +409,7 @@ export const YouTubeList: React.FC = () => {
                     <Youtube className="w-8 h-8 text-gray-400" />
                   </div>
                 )}
-                
+
                 <div className="flex-1 min-w-0">
                   <h3 className="font-semibold text-gray-900 mb-1 line-clamp-2">
                     {video.title || `Video ${video.video_id}`}
@@ -429,6 +465,7 @@ export const YouTubeList: React.FC = () => {
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-primary-600 hover:text-primary-700 text-sm font-medium flex items-center gap-1"
+                      title="Watch on YouTube"
                     >
                       <ExternalLink className="w-4 h-4" />
                       Watch
@@ -453,7 +490,7 @@ export const YouTubeList: React.FC = () => {
       />
       <SummaryModal
         isOpen={summaryModal.isOpen}
-        onClose={() => {}}
+        onClose={() => { }}
         videoTitle={summaryModal.videoTitle}
         videoDuration={summaryModal.videoDuration}
         estimatedTime={summaryModal.videoId ? calculateEstimatedTime(summaryModal.videoDuration, summaryModal.summaryType || 'medium') : 120}
@@ -468,4 +505,3 @@ export const YouTubeList: React.FC = () => {
     </Card>
   );
 };
-

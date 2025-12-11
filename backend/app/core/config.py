@@ -85,8 +85,15 @@ class Settings:
     # LLM Settings
     LLM_MODEL_TYPE = os.getenv("LLM_MODEL_TYPE", "llama").lower() 
     LLM_MODEL_PATH = os.getenv("LLM_MODEL_PATH", None)
-    LLM_N_CTX = int(os.getenv("LLM_N_CTX", "512")) 
-    LLM_N_THREADS = int(os.getenv("LLM_N_THREADS", "4"))
+    LLM_N_CTX = int(os.getenv("LLM_N_CTX", "4096"))
+    # optimizing threads for CPU
+    try:
+        import multiprocessing
+        default_threads = max(1, multiprocessing.cpu_count() - 2) # Leave 2 cores for system/backend
+    except:
+        default_threads = 4
+        
+    LLM_N_THREADS = int(os.getenv("LLM_N_THREADS", str(default_threads)))
     LLM_N_GPU_LAYERS = int(os.getenv("LLM_N_GPU_LAYERS", "0")) 
     LLM_TEMPERATURE = float(os.getenv("LLM_TEMPERATURE", "0.7")) 
     LLM_TOP_P = float(os.getenv("LLM_TOP_P", "0.9")) 
@@ -99,7 +106,7 @@ class Settings:
     LLAMA_MODEL_FILE = os.getenv("LLAMA_MODEL_FILE", "llama-3-8b-instruct.Q4_K_M.gguf")
     
     # Context Management
-    LLM_MAX_CONTEXT_TOKENS = int(os.getenv("LLM_MAX_CONTEXT_TOKENS", "3000"))  # Max context tokens
+    LLM_MAX_CONTEXT_TOKENS = int(os.getenv("LLM_MAX_CONTEXT_TOKENS", "4096"))  # Max context tokens
     LLM_SYSTEM_PROMPT_TOKENS = int(os.getenv("LLM_SYSTEM_PROMPT_TOKENS", "200"))  # System prompt tokens
 
 _settings_instance: Optional[Settings] = None
