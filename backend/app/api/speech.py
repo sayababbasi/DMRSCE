@@ -125,105 +125,98 @@ async def transcribe_audio(
         logger.exception("Speech transcription failed")
         raise HTTPException(status_code=500, detail=str(e)) from e
 
-# TTS Implementation - pyttsx3 (Offline, CPU-Optimized, Zero Dependencies)
+# TTS Implementation - Coqui TTS Tacotron2 (Cross-Platform, CPU-Efficient, No espeak)
 try:
-    import pyttsx3
-    _tts_engine = None
+    from TTS.api import TTS
+    _tts_model = None
 except ImportError:
-    pyttsx3 = None
-    _tts_engine = None
+    TTS = None
+    _tts_model = None
 
 _tts_cache: Dict[str, str] = {}
 _tts_cache_max_size = 50
 
-def _get_tts_engine():
-    """Create a fresh pyttsx3 engine - uses Windows native SAPI5 voices
+def _get_tts_model():
+    """Lazily load Tacotron2 TTS model - cross-platform, no espeak needed
     
-    NOTE: We create a fresh engine each time to avoid hang issues
-    between successive calls. pyttsx3 engines can get stuck after runAndWait()
+    Uses: tts_models/en/ljspeech/tacotron2-DDC
+    - CPU-efficient (~80MB model)
+    - No espeak dependency (unlike VITS)
+    - Works on Windows/Linux/Mac
+    - Good quality English voice
+    - Handles Roman Urdu with English pronunciation
     """
+    global _tts_model
     
-    if pyttsx3 is None:
-        raise RuntimeError("pyttsx3 not available. Please install: pip install pyttsx3")
+    if TTS is None:
+        raise RuntimeError("Coqui TTS not available. Please install: pip install TTS")
+
+    if _tts_model is not None:
+        return _tts_model
 
     try:
-        logger.info("Creating fresh pyttsx3 engine instance...")
+        logger.info("Initializing Tacotron2 TTS model...")
         
-        # Create NEW engine each time (avoids hang issues)
-        engine = pyttsx3.init()
+        # Ensure TTS_HOME is set
+        if "TTS_HOME" not in os.environ:
+             os.environ["TTS_HOME"] = str(settings.MODELS_DIR)
         
-        # Configure voice settings for best quality and clarity
-        voices = engine.getProperty('voices')
+        # Use Tacotron2-DDC model - NO espeak needed!
+        # This model is lightweight, fast, and works everywhere
+        model_name = "tts_models/en/ljspeech/tacotron2-DDC"
         
-        # Try to use Microsoft David (clear male voice) or Zira (clear female voice)
-        english_voice = None
-        for voice in voices:
-            if "David" in voice.name or "Zira" in voice.name:
-                english_voice = voice
-                logger.info(f"Selected voice: {voice.name}")
-                break
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        logger.info(f"Loading model: {model_name} on {device}")
         
-        if english_voice:
-            engine.setProperty('voice', english_voice.id)
-        else:
-            # Fallback to first available voice
-            if voices:
-                engine.setProperty('voice', voices[0].id)
-                logger.info(f"Using default voice: {voices[0].name}")
+        # Download and load model
+        _tts_model = TTS(model_name=model_name, progress_bar=False, gpu=(device == "cuda"))
         
-        # Set speech rate (words per minute) - 200 is normal, 150 is slower/clearer
-        engine.setProperty('rate', 150)  # Slower for maximum clarity
-        
-        # Set volume (0.0 to 1.0)
-        engine.setProperty('volume', 1.0)
-        
-        logger.info("pyttsx3 TTS engine initialized successfully")
-        return engine
+        logger.info("✅ Tacotron2 TTS model loaded successfully")
+        gc.collect()
+        return _tts_model
             
     except Exception as e:
-        logger.error(f"TTS engine initialization failed: {e}", exc_info=True)
-        raise RuntimeError(f"Failed to initialize TTS engine: {str(e)}") from e
+        logger.error(f"TTS model loading failed: {e}", exc_info=True)
+        raise RuntimeError(f"Failed to load TTS model: {str(e)}") from e
 
 
 def _clean_text_for_tts(text: str) -> str:
+    """Clean text for TTS - remove Urdu Unicode and special characters
+    
+    Tacotron2 is trained on English (LJSpeech) so:
+    - Keep: English letters, numbers, punctuation
+    - Remove: Urdu Unicode characters (ا و ر etc.)
+    - Keep: Roman Urdu (written in English alphabet)
+    """
     import re
-    # Basic cleaning for English
+    
+    # Basic cleaning
     cleaned = text.strip()
+    
+    # Remove Urdu Unicode characters (Arabic script range)
+    # This prevents "[!] Character 'X' not found in vocabulary" warnings
+    # Urdu Unicode ranges: 0600-06FF, 0750-077F, FB50-FDFF, FE70-FEFF
+    cleaned = re.sub(r'[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]+', '', cleaned)
+    
+    # Remove markdown formatting characters that cause issues
+    cleaned = re.sub(r'[*_~`]', '', cleaned)
+    
     # Normalize whitespace
     cleaned = re.sub(r'\s+', ' ', cleaned)
+    
     return cleaned.strip()
 
 
 @router.get("/speakers")
 async def get_available_speakers():
-    """Get list of available Windows SAPI5 voices"""
-    try:
-        engine = _get_tts_engine()
-        voices = engine.getProperty('voices')
-        
-        speakers_list = []
-        for idx, voice in enumerate(voices):
-            speakers_list.append({
-                "id": idx,
-                "name": voice.name,
-                "languages": getattr(voice, 'languages', []),
-            })
-        
-        return {
-            "status": "success",
-            "speakers": speakers_list,
-            "count": len(speakers_list),
-            "is_multi_speaker": len(speakers_list) > 1,
-            "engine": "pyttsx3 (Windows SAPI5)"
-        }
-    except Exception as e:
-        logger.error(f"Failed to get speakers: {e}")
-        return {
-            "status": "success",
-            "speakers": [{"id": 0, "name": "Default"}],
-            "count": 1,
-            "is_multi_speaker": False
-        }
+    """Get list of available speakers (Tacotron2 is single speaker)"""
+    return {
+        "status": "success",
+        "speakers": [{"id": 0, "name": "LJSpeech (English)"}],
+        "count": 1,
+        "is_multi_speaker": False,
+        "model": "Tacotron2-DDC"
+    }
 
 
 @router.post("/synthesize")
@@ -234,13 +227,13 @@ async def synthesize_speech(payload: dict):
         if not text:
             raise HTTPException(status_code=400, detail="Text is required")
 
-        engine = _get_tts_engine()
+        tts = _get_tts_model()
         
         cleaned_text = _clean_text_for_tts(text)
         if not cleaned_text:
              raise HTTPException(status_code=400, detail="Text is empty after cleaning")
 
-        cache_key = f"pyttsx3_{cleaned_text[:100]}"
+        cache_key = f"tacotron2_{cleaned_text[:100]}"
         if cache_key in _tts_cache:
             return {
                 "status": "success",
@@ -252,29 +245,11 @@ async def synthesize_speech(payload: dict):
         out_path = TEMP_DIR / f"tts_{uuid.uuid4().hex}.wav"
         
         try:
-            # Simple synthesis to file using pyttsx3
-            # IMPORTANT: Create fresh queue for each synthesis to prevent hang
-            engine.save_to_file(cleaned_text, str(out_path))
-            engine.runAndWait()
-            
-            # Stop the engine to prevent hang on next call
-            engine.stop()
-            
-            # Verify file was created
-            if not out_path.exists() or out_path.stat().st_size == 0:
-                raise RuntimeError("Failed to generate audio file")
-            
-            # Clean up engine completely
-            del engine
+            # Synthesize with Tacotron2
+            tts.tts_to_file(text=cleaned_text, file_path=str(out_path))
                 
         except Exception as e:
             logger.error(f"TTS synthesis failed: {e}")
-            # Try to stop and cleanup engine on error too
-            try:
-                engine.stop()
-                del engine
-            except:
-                pass
             raise HTTPException(status_code=500, detail=f"Synthesis failed: {str(e)}")
 
         audio_bytes = out_path.read_bytes()
@@ -297,7 +272,7 @@ async def synthesize_speech(payload: dict):
             "audio": data_url,
             "audio_format": "wav",
             "cached": False,
-            "engine": "pyttsx3"  # Indicate which TTS engine was used
+            "engine": "Tacotron2-DDC"
         }
     except HTTPException:
         raise
