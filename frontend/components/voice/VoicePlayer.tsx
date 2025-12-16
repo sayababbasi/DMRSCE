@@ -42,41 +42,8 @@ export const VoicePlayer: React.FC<VoicePlayerProps> = ({ text }) => {
     }
   }, [text]);
 
-  const detectLanguage = (text: string): string => {
-    if (!text || !text.trim()) {
-      return 'en';
-    }
+  // Language detection removed - defaulting to English only
 
-    // Urdu Unicode ranges
-    const urduPattern = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
-    // Hindi Unicode ranges
-    const hindiPattern = /[\u0900-\u097F\u1CD0-\u1CFF\uA8E0-\uA8FF]/;
-
-    // Check for Urdu characters
-    if (urduPattern.test(text)) {
-      return 'ur';
-    }
-
-    // Check for Hindi characters
-    if (hindiPattern.test(text)) {
-      return 'hi';
-    }
-
-    // Check for common Urdu words (Roman Urdu)
-    const romanUrduWords = ['hai', 'hain', 'ho', 'hoga', 'hogi', 'tha', 'thi', 'the', 'kya', 'kia',
-      'ky', 'ka', 'ki', 'ke', 'ko', 'se', 'mein', 'aur', 'ya', 'to', 'bhi',
-      'bahut', 'zyada', 'kam', 'han', 'nahi', 'nahin', 'ji', 'yeh', 'woh',
-      'yahan', 'wahan', 'ab', 'lekin', 'magar', 'par', 'tak', 'kyun',
-      'kis', 'kaun', 'kab', 'kahan', 'kaise', 'mera', 'meri', 'mere'];
-    const textLower = text.toLowerCase();
-    const urduWordCount = romanUrduWords.filter(word => textLower.includes(word)).length;
-
-    if (urduWordCount >= 2) {
-      return 'ur';
-    }
-
-    return 'en';
-  };
 
   const handleStop = () => {
     if (audioRef.current) {
@@ -99,10 +66,8 @@ export const VoicePlayer: React.FC<VoicePlayerProps> = ({ text }) => {
 
     setIsLoading(true);
     try {
-      const language = detectLanguage(text);
-      // Use backend's default speaker (speaker 1 = clearer voice)
-      // Don't specify speaker_idx to use backend's default setting
-      const response = await speechAPI.synthesize(text, undefined, language, undefined);
+      // Changed to use English directly without detection
+      const response = await speechAPI.synthesize(text, undefined, "en", undefined);
 
       // Check if component is still mounted after async call
       if (!isMounted.current) return;

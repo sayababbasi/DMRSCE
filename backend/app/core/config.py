@@ -40,7 +40,7 @@ class Settings:
     
     ffmpeg_path: Optional[str] = os.getenv("FFMPEG_PATH", None)
     whisper_model_path: Path = MODELS_DIR / "whisper" / "whisper-base"  
-    tts_model_path: Path = MODELS_DIR / "tts" / "en_vctk"
+    tts_model_path: Path = MODELS_DIR / "tts" / "tts_models--en--ljspeech--vits"
     embedding_model: str = os.getenv("EMBEDDING_MODEL", "paraphrase-multilingual-MiniLM-L12-v2")
     
     @property
