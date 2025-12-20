@@ -15,8 +15,6 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 settings = get_settings()
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
-# HTTPBearer for Swagger UI compatibility
-# auto_error=False allows us to handle missing tokens manually
 security = HTTPBearer(auto_error=False, bearerFormat="JWT")
 
 class LoginRequest(BaseModel):

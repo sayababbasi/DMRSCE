@@ -18,8 +18,6 @@ from app.ml.youtube.audio_extractor import extract_wav
 router = APIRouter(prefix="/api/speech", tags=["speech"])
 settings = get_settings()
 
-# FIX: Coqui TTS adds 'tts/' prefix automatically, so point to MODELS_DIR directly
-# This prevents duplicate: models/tts/tts/tts_models--xxx
 os.environ["TTS_HOME"] = str(settings.MODELS_DIR)
 settings.MODELS_DIR.mkdir(parents=True, exist_ok=True)
 (settings.MODELS_DIR / "tts").mkdir(parents=True, exist_ok=True)
@@ -125,7 +123,6 @@ async def transcribe_audio(
         logger.exception("Speech transcription failed")
         raise HTTPException(status_code=500, detail=str(e)) from e
 
-# TTS Implementation - Coqui TTS Tacotron2 (Cross-Platform, CPU-Efficient, No espeak)
 try:
     from TTS.api import TTS
     _tts_model = None
@@ -137,15 +134,7 @@ _tts_cache: Dict[str, str] = {}
 _tts_cache_max_size = 50
 
 def _get_tts_model():
-    """Lazily load Tacotron2 TTS model - cross-platform, no espeak needed
-    
-    Uses: tts_models/en/ljspeech/tacotron2-DDC
-    - CPU-efficient (~80MB model)
-    - No espeak dependency (unlike VITS)
-    - Works on Windows/Linux/Mac
-    - Good quality English voice
-    - Handles Roman Urdu with English pronunciation
-    """
+
     global _tts_model
     
     if TTS is None:
@@ -156,19 +145,15 @@ def _get_tts_model():
 
     try:
         logger.info("Initializing Tacotron2 TTS model...")
-        
-        # Ensure TTS_HOME is set
+
         if "TTS_HOME" not in os.environ:
              os.environ["TTS_HOME"] = str(settings.MODELS_DIR)
-        
-        # Use Tacotron2-DDC model - NO espeak needed!
-        # This model is lightweight, fast, and works everywhere
+
         model_name = "tts_models/en/ljspeech/tacotron2-DDC"
         
         device = "cuda" if torch.cuda.is_available() else "cpu"
         logger.info(f"Loading model: {model_name} on {device}")
-        
-        # Download and load model
+
         _tts_model = TTS(model_name=model_name, progress_bar=False, gpu=(device == "cuda"))
         
         logger.info("✅ Tacotron2 TTS model loaded successfully")
@@ -181,27 +166,15 @@ def _get_tts_model():
 
 
 def _clean_text_for_tts(text: str) -> str:
-    """Clean text for TTS - remove Urdu Unicode and special characters
-    
-    Tacotron2 is trained on English (LJSpeech) so:
-    - Keep: English letters, numbers, punctuation
-    - Remove: Urdu Unicode characters (ا و ر etc.)
-    - Keep: Roman Urdu (written in English alphabet)
-    """
     import re
     
-    # Basic cleaning
+
     cleaned = text.strip()
-    
-    # Remove Urdu Unicode characters (Arabic script range)
-    # This prevents "[!] Character 'X' not found in vocabulary" warnings
-    # Urdu Unicode ranges: 0600-06FF, 0750-077F, FB50-FDFF, FE70-FEFF
+
     cleaned = re.sub(r'[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]+', '', cleaned)
-    
-    # Remove markdown formatting characters that cause issues
+
     cleaned = re.sub(r'[*_~`]', '', cleaned)
-    
-    # Normalize whitespace
+
     cleaned = re.sub(r'\s+', ' ', cleaned)
     
     return cleaned.strip()
@@ -261,7 +234,6 @@ async def synthesize_speech(payload: dict):
             del _tts_cache[oldest_key]
         _tts_cache[cache_key] = data_url
 
-        # Clean up temp file
         try:
             out_path.unlink()
         except:

@@ -13,9 +13,9 @@ router = APIRouter(prefix="/api/history", tags=["history"])
 class HistoryItem(BaseModel):
     id: int
     title: Optional[str] = None
-    type: str # 'youtube' or 'pdf' 
+    type: str 
     created_at: Optional[datetime] = None
-    video_id: Optional[str] = None # For YouTube
+    video_id: Optional[str] = None 
     
 @router.get("/recent", response_model=List[HistoryItem])
 async def get_recent_history(
@@ -23,15 +23,10 @@ async def get_recent_history(
     current_user: User = Depends(get_current_user_dependency),
     db: Session = Depends(get_db)
 ):
-    """
-    Get recent processed items (YouTube videos and PDFs) for the current user.
-    Ordered by most recent first.
-    """
+
     user_id = current_user.id
     history_items = []
-    
-    # Fetch YouTube videos
-    # We consider a video "processed" if it is indexed
+
     videos = db.query(YouTubeVideo).filter(
         YouTubeVideo.user_id == user_id,
         YouTubeVideo.is_indexed == True
@@ -45,11 +40,7 @@ async def get_recent_history(
             "created_at": video.updated_at or video.created_at,
             "video_id": video.video_id
         })
-        
-    # TODO: Fetch PDFs when implemented
-    # pdfs = db.query(PDFDocument)....
-    
-    # Sort simplified list by created_at desc
+
     history_items.sort(key=lambda x: x["created_at"] or datetime.min, reverse=True)
     
     return history_items[:limit]

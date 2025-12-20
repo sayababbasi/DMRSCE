@@ -62,10 +62,7 @@ async def _transcribe_with_timeout(
     video_metadata: Dict[str, Any],
     timeout_seconds: Optional[int] = None
 ) -> Dict[str, Any]:
-    """
-    Run transcription in a thread pool executor with timeout to prevent blocking the async event loop.
-    Creates a new database session in the thread for thread safety.
-    """
+
     if timeout_seconds is None:
         timeout_seconds = settings.WHISPER_TRANSCRIPTION_TIMEOUT
     
@@ -270,13 +267,11 @@ async def process_youtube_video(
             "duration_seconds": video_record.duration_seconds,
             "channel_name": video_record.channel_name,
             "video_id": video_record.video_id,
-            "user_id": user_id  # Include user_id for per-user indexing
+            "user_id": user_id 
         }
 
         wav_audio_path = Path(result.get("wav_audio"))
-        
-        # Run transcription in thread pool with timeout to prevent blocking
-        # Note: We don't pass the db session - a new one will be created in the thread
+
         logger.info(f"Starting non-blocking transcription for video ID: {video_record.id}")
         transcription_result = await _transcribe_with_timeout(
             audio_path=wav_audio_path,
@@ -284,15 +279,13 @@ async def process_youtube_video(
             video_metadata=video_metadata,
             timeout_seconds=settings.WHISPER_TRANSCRIPTION_TIMEOUT
         )
-        
-        # Refresh the video record to get updated transcription status from database
+
         db.refresh(video_record)
 
         segments = transcription_result.get("segments", [])
         detected_language = transcription_result.get("language", "en")
-        
-        # Unload Whisper model to free memory before loading embedding model
-        logger.info("🔄 Unloading Whisper model to free memory...")
+
+        logger.info(" Unloading Whisper model to free memory...")
         try:
             from app.ml.speech.whisper_infer import clear_model_cache
             clear_model_cache()
@@ -308,18 +301,16 @@ async def process_youtube_video(
         # Clear PyTorch cache if available
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
-            logger.info("✅ CUDA cache cleared")
-        
-        # Force Python garbage collection multiple times
+            logger.info("CUDA cache cleared")
+
         for i in range(3):
             collected = gc.collect()
             if collected > 0:
                 logger.info(f"🗑️  GC pass {i+1}: Collected {collected} objects")
-        
-        # Brief wait to ensure memory is fully released
+
         import time
         time.sleep(0.5)
-        logger.info("✅ Memory cleanup complete")
+        logger.info("Memory cleanup complete")
         
         db_transcripts = db.query(YouTubeTranscript).filter(
             YouTubeTranscript.video_id == video_record.id
@@ -379,18 +370,18 @@ async def process_youtube_video(
         try:
             chunks_with_embeddings = generate_chunk_embeddings(
                 chunks=cleaned_chunks,
-                batch_size=16,  # Reduced batch size for memory efficiency
+                batch_size=16, 
                 progress_callback=progress_callback,
                 memory_efficient=True
             )
         except OSError as mem_error:
             if "paging file" in str(mem_error).lower() or "1455" in str(mem_error):
                 logger.error("Out of memory error. Trying with smaller batch size...")
-                # Retry with even smaller batch size
+
                 gc.collect()
                 chunks_with_embeddings = generate_chunk_embeddings(
                     chunks=cleaned_chunks,
-                    batch_size=8,  # Very small batch size
+                    batch_size=8,  
                     progress_callback=progress_callback,
                     memory_efficient=True
                 )
@@ -1208,9 +1199,9 @@ async def summarize_youtube_video(
                 )
             else:
                 truncation_ratios = {
-                    "short": 0.4,    # Use 40% of chunks for short summary
-                    "medium": 0.8,   # Use 80% of chunks for medium summary (increased from 0.7 for better coverage)
-                    "detailed": 1.0  # Use 100% for detailed summary
+                    "short": 0.4,    
+                    "medium": 0.8,   
+                    "detailed": 1.0  
                 }
                 
                 ratio = truncation_ratios.get(payload.summary_type, 0.7)
@@ -1263,7 +1254,7 @@ async def summarize_youtube_video(
                     
                     max_lengths = {
                         "short": 2000,
-                        "medium": 6000,  # Increased from 5000 to allow more content for medium summaries
+                        "medium": 6000,  
                         "detailed": None
                     }
                     max_length = max_lengths.get(payload.summary_type, 5000)
@@ -1439,10 +1430,7 @@ async def get_youtube_video_info_by_youtube_id(
                 status_code=404, 
                 detail=f"Video not found. Video ID: {video_id_to_search}. Please process the video first using POST /api/youtube/process"
             )
-        
-        # Allow public access for now as per requirement
-        # if video.user_id != current_user.id:
-        #     raise HTTPException(status_code=403, detail="Access denied. You don't have permission to access this video.")
+
         
         return {
             "status": "success",
@@ -1502,10 +1490,7 @@ async def get_youtube_transcript(
         
         if not video:
             raise HTTPException(status_code=404, detail="Video not found")
-        
-        # Allow public access for now as per requirement
-        # if video.user_id != current_user.id:
-        #     raise HTTPException(status_code=403, detail="Access denied")
+
         
         transcripts = db.query(YouTubeTranscript).filter(
             YouTubeTranscript.video_id == video.id
