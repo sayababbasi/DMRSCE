@@ -3,11 +3,11 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { authService } from '@/services/auth';
 import { useApp } from '@/contexts/AppContext';
+import AnimatedBackground from '@/components/motion/AnimatedBackground';
 import toast from 'react-hot-toast';
 import {
   BookOpen,
@@ -19,8 +19,6 @@ import {
   ArrowLeft,
   Code2,
 } from 'lucide-react';
-
-const MotionDiv = motion.div as any;
 
 export default function LoginPage() {
   const router = useRouter();
@@ -80,11 +78,15 @@ export default function LoginPage() {
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
       {/* Left Brand Showcase */}
       <div className="hidden lg:flex lg:w-1/2 bg-slate-900 text-white p-12 flex-col justify-between relative overflow-hidden">
-        <div className="absolute -top-24 -right-24 w-96 h-96 bg-indigo-600/25 rounded-full blur-3xl" />
-        <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-rose-500/20 rounded-full blur-3xl" />
+        <AnimatedBackground className="opacity-65" />
+        <div className="absolute -top-24 -right-24 w-96 h-96 bg-indigo-600/25 rounded-full blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-rose-500/20 rounded-full blur-3xl pointer-events-none" />
 
         <div className="relative z-10 flex items-center justify-between">
-          <Link href="/" className="inline-flex items-center bg-white rounded-xl px-3.5 py-2 shadow-sm hover:opacity-95 transition-opacity">
+          <Link
+            href="/"
+            className="inline-flex items-center bg-white rounded-xl px-3.5 py-2 shadow-sm hover:opacity-95 transition-opacity"
+          >
             <img
               src="/dmrsce-logo.png"
               alt="DMRSCE"
@@ -93,19 +95,19 @@ export default function LoginPage() {
           </Link>
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors px-3 py-1.5 rounded-lg hover:bg-white/10"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Back to Home
           </Link>
         </div>
 
-        <div className="relative z-10 space-y-6 max-w-lg">
+        <div className="relative z-10 space-y-6 max-w-lg my-auto py-8">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-indigo-300 text-xs font-semibold">
             <ShieldCheck className="w-4 h-4" />
             Local-First Multimodal RAG Engine
           </div>
-          <h2 className="text-4xl font-bold leading-tight">
+          <h2 className="text-4xl font-bold leading-tight tracking-tight">
             Welcome back to your intelligent research workspace.
           </h2>
           <p className="text-slate-300 text-base leading-relaxed">
@@ -121,7 +123,7 @@ export default function LoginPage() {
             ].map((item) => (
               <div
                 key={item.label}
-                className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-800/70 border border-slate-700/70"
+                className="flex items-center gap-2.5 p-3 rounded-xl bg-slate-800/70 border border-slate-700/70 backdrop-blur-sm"
               >
                 <item.icon className={`w-4 h-4 ${item.color} flex-shrink-0`} />
                 <span className="text-xs font-medium text-slate-200">{item.label}</span>
@@ -130,18 +132,15 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <div className="relative z-10 text-xs text-slate-400">
-          Private local inference · Verifiable citations · Voice STT &amp; TTS
+        <div className="relative z-10 flex items-center justify-between text-xs text-slate-400 border-t border-slate-800/80 pt-5">
+          <span>Private local inference · Verifiable citations · Voice STT &amp; TTS</span>
+          <span className="font-mono text-slate-500">DMRSCE v2.4</span>
         </div>
       </div>
 
       {/* Right Form Panel */}
-      <div className="flex-1 flex items-center justify-center p-6 sm:p-10">
-        <MotionDiv
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="w-full max-w-md"
-        >
+      <div className="flex-1 flex items-center justify-center p-6 sm:p-10 bg-gradient-to-br from-slate-50 via-white to-indigo-50/40">
+        <div className="w-full max-w-md">
           <div className="mb-6 lg:hidden flex items-center justify-between">
             <Link href="/" className="flex items-center">
               <img
@@ -157,6 +156,9 @@ export default function LoginPage() {
 
           <div className="bg-white rounded-3xl shadow-xl shadow-slate-200/70 p-8 border border-slate-200/80">
             <div className="mb-7">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-600 text-[11px] font-semibold mb-3">
+                Workspace Access
+              </span>
               <h1 className="text-2xl font-bold text-slate-900 mb-1.5">Sign in to D-MRSCE</h1>
               <p className="text-sm text-slate-500">
                 Enter your credentials to continue to your dashboard.
@@ -220,7 +222,11 @@ export default function LoginPage() {
               </p>
             </div>
           </div>
-        </MotionDiv>
+
+          <p className="mt-5 text-center text-xs text-slate-400">
+            Local JWT session &middot; Your documents never leave your infrastructure
+          </p>
+        </div>
       </div>
     </div>
   );
