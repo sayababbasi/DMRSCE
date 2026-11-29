@@ -319,12 +319,13 @@ export const YouTubeList: React.FC = () => {
         />
       ) : (
         <div className="space-y-4 max-h-[calc(100vh-300px)] overflow-y-auto pr-1 custom-scrollbar">
-          {filteredVideos.map((video) => (
-            <motion.div
+          {filteredVideos.map((video) => {
+            const MotionDiv = motion.div as any;
+            return (
+            <MotionDiv
               key={video.id}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              // @ts-expect-error - Framer motion type mismatch with React 19
               className="border border-slate-200/80 rounded-2xl overflow-hidden hover:border-indigo-200 hover:shadow-md transition-all bg-white p-4"
             >
               <div className="flex flex-col sm:flex-row gap-4">
@@ -422,8 +423,9 @@ export const YouTubeList: React.FC = () => {
                   </div>
                 </div>
               </div>
-            </motion.div>
-          ))}
+            </MotionDiv>
+            );
+          })}
         </div>
       )}
 

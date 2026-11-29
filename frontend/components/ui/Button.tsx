@@ -38,11 +38,11 @@ export const Button: React.FC<ButtonProps> = ({
     lg: 'px-6 py-3 text-base',
   };
 
+  const MotionButton = motion.button as any;
   return (
-    <motion.button
+    <MotionButton
       whileHover={{ scale: disabled || isLoading ? 1 : 1.01 }}
       whileTap={{ scale: disabled || isLoading ? 1 : 0.98 }}
-      // @ts-ignore: Framer Motion type mismatch
       className={`${baseStyles} ${variants[variant]} ${sizes[size]} ${className}`}
       disabled={disabled || isLoading}
       {...props}
@@ -74,6 +74,6 @@ export const Button: React.FC<ButtonProps> = ({
       ) : (
         children
       )}
-    </motion.button>
+    </MotionButton>
   );
 };

@@ -47,8 +47,8 @@ export default function ScrollReveal({
   className,
   once = true,
 }: ScrollRevealProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  const isInView = useInView(ref, { once, margin: '-80px 0px' });
+  const ref = useRef<HTMLDivElement | null>(null);
+  const isInView = useInView(ref as any, { once, margin: '-80px 0px' });
 
   const { hidden, visible } = variantMap[variant];
 

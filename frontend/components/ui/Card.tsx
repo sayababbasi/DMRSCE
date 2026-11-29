@@ -17,16 +17,16 @@ export const Card: React.FC<CardProps> = ({
   const baseStyles = 'bg-white rounded-2xl shadow-sm p-6 border border-slate-200/80';
 
   if (hover && onClick) {
+    const MotionDiv = motion.div as any;
     return (
-      <motion.div
+      <MotionDiv
         whileHover={{ scale: 1.01, y: -2 }}
         whileTap={{ scale: 0.99 }}
-        // @ts-expect-error - Framer motion type mismatch with React 19
         className={`${baseStyles} cursor-pointer transition-all duration-200 hover:shadow-md hover:border-indigo-200 ${className}`}
         onClick={onClick}
       >
         {children}
-      </motion.div>
+      </MotionDiv>
     );
   }
 
