@@ -1,0 +1,12 @@
+graph TD
+    classDef default fill:#e6e6e6,stroke:#333,stroke-width:1px,color:#000,shadow:true;
+    
+    UI[Frontend / User Interface] --- Backend[Deep Multimodal Retrieval<br>Summarization Chat Engine API]
+    
+    Backend --- Ingestion[Content Ingestion<br>PDF, YouTube, Code .zip]
+    Backend --- AI[AI Processing Engine<br>LLaMA, Whisper, TTS]
+    Backend --- Study[Study Assistant<br>Flashcards, Quizzes, Mindmaps]
+    Backend --- Code[Code Analysis<br>Code Review & Generation]
+    
+    Backend --- DB[Relational Database<br>PostgreSQL]
+    Backend --- VectorDB[Vector Knowledge Base<br>Qdrant]

@@ -1,0 +1,45 @@
+flowchart TD
+    classDef default fill:#e6e6e6,stroke:#333,stroke-width:1px,color:#000;
+    classDef startend fill:#333,stroke:#333,stroke-width:1px,color:#fff,shape:circle;
+
+    Start((Start)):::startend --> Auth{User Authenticated?}
+    
+    Auth -- No --> Login[User Login / Registration] --> Auth
+    Auth -- Yes --> SelectSource{Select Content Source}
+    
+    SelectSource -- PDF --> UploadPDF[Upload PDF Document]
+    SelectSource -- YouTube --> ProvideURL[Provide YouTube Video URL]
+    SelectSource -- Code --> UploadCode[Upload Source Code .zip]
+    
+    UploadPDF --> ParsePDF[Parse Text Content from PDF]
+    ProvideURL --> FetchTranscript[Fetch Video Transcript]
+    UploadCode --> ParseCode[Extract & Parse Code Files]
+    
+    ParsePDF --> Chunking[Chunk Content into Segments]
+    FetchTranscript --> Chunking
+    ParseCode --> Chunking
+    
+    Chunking --> Embed[Generate Semantic Embeddings]
+    Embed --> StoreDB[(Store in Vector DB)]
+    
+    StoreDB --> ActionLoop{Select Action Mode}
+    
+    ActionLoop -- Chat/Q&A --> AskQ[User Inputs Query]
+    AskQ --> Retrieve[Retrieve Context from Vector DB]
+    Retrieve --> LLM[LLM Synthesizes Answer]
+    LLM --> TTS{Listen to Audio?}
+    TTS -- Yes --> ConvertSpeech[Convert Answer to Speech] --> Deliver[Deliver Output to User]
+    TTS -- No --> Deliver
+    
+    ActionLoop -- Study Mode --> GenStudy[Generate Flashcards, Quiz, or Mindmap]
+    GenStudy --> StudyInteract[User Reviews Cards / Takes Quiz]
+    StudyInteract --> Deliver
+    
+    ActionLoop -- Code Review --> GenReview[AI Analyzes Code Syntax & Logic]
+    GenReview --> ReviewDeliver[Provide Code Improvements & Scores]
+    ReviewDeliver --> Deliver
+    
+    Deliver --> Continue{Continue Session?}
+    
+    Continue -- Yes --> ActionLoop
+    Continue -- No --> End((End)):::startend

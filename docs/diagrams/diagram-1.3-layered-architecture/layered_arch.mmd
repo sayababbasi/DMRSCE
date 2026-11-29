@@ -1,0 +1,49 @@
+flowchart TD
+    classDef layer fill:#f9f9f9,stroke:#333,stroke-width:2px,color:#000;
+    classDef node fill:#e6e6e6,stroke:#333,stroke-width:1px,color:#000;
+
+    subgraph InteractionLayer ["Interaction Layer (Frontend)"]
+        UI[User Interfaces / Dashboards<br>Chat, Study, Code, Admin]:::node
+        ReqHandler[Request Handler & Validation]:::node
+        UI --> ReqHandler
+    end
+    class InteractionLayer layer;
+
+    subgraph ServiceLayer ["Service/API Layer (Backend)"]
+        API[FastAPI Routers<br>Chat, Study, Code, Auth]:::node
+        Auth[Security & Authentication]:::node
+        API --> Auth
+    end
+    class ServiceLayer layer;
+
+    subgraph ProcessingLayer ["Processing Layer (Core Business Logic)"]
+        LLM[LLM Engine - LLaMA]:::node
+        Ingestion[Multi-Modal Ingestion - PDF/YouTube]:::node
+        TTS_STT[Speech Services - Whisper/TTS]:::node
+        Code_Analyzer[Code Analyzer & RAG]:::node
+        Study_Gen[Study Generator - Quiz/Flashcards/Mindmap]:::node
+        Embedding[Embedding Generator]:::node
+    end
+    class ProcessingLayer layer;
+
+    subgraph DataLayer ["Data Access Layer"]
+        RDB[(PostgreSQL - Relational Data)]:::node
+        VDB[(Qdrant - Vector Store)]:::node
+    end
+    class DataLayer layer;
+
+    ReqHandler -- "Forwards Requests" --> API
+    Auth --> LLM
+    Auth --> Ingestion
+    Auth --> TTS_STT
+    Auth --> Code_Analyzer
+    Auth --> Study_Gen
+    Auth --> Embedding
+    
+    LLM <--> VDB
+    Code_Analyzer <--> VDB
+    Embedding --> VDB
+    Ingestion --> RDB
+    Ingestion --> Embedding
+    Study_Gen --> RDB
+    Code_Analyzer --> RDB

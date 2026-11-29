@@ -1,0 +1,9 @@
+graph LR
+    classDef default fill:#e6e6e6,stroke:#333,stroke-width:1px,color:#000,shadow:true;
+    
+    Source[Data Sources<br>PDF / Video / Code] --- Ingest[Document & Code Manager]
+    Ingest --- Engine[Deep Multimodal Retrieval<br>Summarization Chat Engine]
+    Engine --- Chat[AI Chat & Code Review]
+    Engine --- Study[Study Dashboard<br>Flashcards & Quizzes]
+    Engine --- Storage[Data & Vector Storage]
+    Engine --- Audio[Audio Generation<br>Speech-to-Text / TTS]

@@ -1,0 +1,28 @@
+sequenceDiagram
+    autonumber
+    actor User as <<actor>><br/>User
+    participant UI as Frontend (Next.js)
+    participant API as Backend (FastAPI)
+    participant Embed as Embedding Model
+    participant VDB as Vector DB (Qdrant)
+    participant LLM as LLaMA Engine
+
+    User->>+UI: Inputs Chat Query
+    UI->>+API: POST /api/chat (Query, Token)
+    
+    alt is Valid Token
+        API->>+Embed: Generate Embedding for Query
+        Embed-->>-API: Return Vector
+        
+        API->>+VDB: Search Similar Chunks (Vector)
+        VDB-->>-API: Return Context Chunks
+        
+        API->>+LLM: Prompt (Context + Query)
+        LLM-->>-API: Synthesize Answer
+        
+        API-->>-UI: Return Generated Answer
+        UI-->>-User: Display Answer & Citations
+    else Invalid Token
+        API-->>UI: 401 Unauthorized
+        UI-->>User: Redirect to Login
+    end

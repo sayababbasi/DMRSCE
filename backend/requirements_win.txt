@@ -1,0 +1,53 @@
+fastapi==0.115.5
+uvicorn[standard]==0.32.1
+python-multipart==0.0.12
+
+pydantic==2.9.2
+pydantic-settings==2.6.1
+python-dotenv==1.0.1
+
+sqlalchemy==2.0.36
+psycopg2-binary==2.9.10
+
+qdrant-client==1.12.1
+redis==5.2.0
+
+sentence-transformers==3.1.1
+
+torch==2.1.0
+torchvision==0.16.0
+
+openai-whisper
+
+# llama-cpp-python==0.2.90
+# Skipped due to compilation issues on Windows
+
+huggingface-hub==0.23.0
+transformers==4.40.0
+peft==0.8.2
+accelerate==0.30.0
+
+bitsandbytes==0.43.0 ; sys_platform != "win32"
+
+yt-dlp>=2024.12.13
+
+PyMuPDF==1.24.10
+nltk==3.9.1     
+
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+bcrypt==4.0.1
+
+email-validator==2.1.0
+
+aiofiles==24.1.0
+requests==2.32.3
+
+# Fixed numpy conflict
+
+numpy>=1.26,<2.0
+
+loguru==0.7.2
+argostranslate==1.10.0
+safetensors>=0.4.0
+soundfile>=0.12.0

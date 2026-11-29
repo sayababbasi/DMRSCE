@@ -1,0 +1,41 @@
+flowchart LR
+    %% Define Classes for styling
+    classDef actor fill:#d4e157,stroke:#333,stroke-width:2px,color:#000;
+    classDef usecase fill:#e1bee7,stroke:#333,stroke-width:2px,color:#000;
+    classDef system fill:#fafafa,stroke:#333,stroke-width:2px,stroke-dasharray: 5 5;
+
+    %% Actors
+    User[Student / Developer]:::actor
+    Admin[System Administrator]:::actor
+    ExternalAPI[External APIs<br>LLaMA, YouTube, TTS]:::actor
+
+    %% System Boundary
+    subgraph SystemBoundary ["DMRSCE System"]
+        direction TB
+        UC1([Manage Workspaces]):::usecase
+        UC2([Ingest Content<br>PDF, YouTube, Code]):::usecase
+        UC3([Chat / Query Data]):::usecase
+        UC4([Generate Study Materials<br>Flashcards, Quizzes]):::usecase
+        UC5([Run AI Code Review]):::usecase
+        UC6([Generate Audio Response]):::usecase
+        UC7([Manage Users & System Metrics]):::usecase
+    end
+    class SystemBoundary system;
+
+    %% Actor to Use Case Connections (Primary Actor)
+    User --> UC1
+    User --> UC2
+    User --> UC3
+    User --> UC4
+    User --> UC5
+    User --> UC6
+    
+    %% Admin Use Cases
+    Admin --> UC7
+    
+    %% Use Case to External Actor Connections (Secondary Actor)
+    UC2 --> ExternalAPI
+    UC3 --> ExternalAPI
+    UC4 --> ExternalAPI
+    UC5 --> ExternalAPI
+    UC6 --> ExternalAPI

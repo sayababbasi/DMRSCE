@@ -1,0 +1,6 @@
+search-path = ["backend"]
+
+[project]
+python_version = "3.11"
+python_interpreter = ".venv/Scripts/python.exe"
+project_root = "backend"

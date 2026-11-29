@@ -1,0 +1,27 @@
+stateDiagram-v2
+    %% Initial State
+    [*] --> Uploaded : User Uploads Document/URL
+
+    %% States and Transitions
+    Uploaded --> ExtractingText : Start Processing
+    
+    ExtractingText --> ChunkingText : Text Extracted Successfully
+    ExtractingText --> Failed : Extraction Error
+    
+    ChunkingText --> GeneratingEmbeddings : Chunks Created
+    ChunkingText --> Failed : Chunking Error
+    
+    GeneratingEmbeddings --> IndexingInVectorDB : Vectors Generated
+    GeneratingEmbeddings --> Failed : Embedding API Error
+    
+    IndexingInVectorDB --> ReadyForChat : Indexed in Qdrant
+    IndexingInVectorDB --> Failed : Database Error
+    
+    %% Error Recovery & Deletion
+    Failed --> ExtractingText : User Retries Processing
+    Failed --> Deleted : User Deletes Resource
+    
+    ReadyForChat --> Deleted : User Deletes Resource
+    
+    %% Final State
+    Deleted --> [*] : Cleanup Completed

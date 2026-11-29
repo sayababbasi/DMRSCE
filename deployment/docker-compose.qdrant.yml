@@ -1,0 +1,51 @@
+version: "3.8"
+
+volumes:
+  qdrant_storage:
+    driver: local
+  qdrant_snapshots:
+    driver: local
+
+services:
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: qdrant
+    restart: unless-stopped
+    ports:
+      - "6333:6333"   # HTTP
+      - "6334:6334"   # gRPC
+    volumes:
+      # Use Docker volumes instead of bind mounts for Windows compatibility
+      # This prevents file system sync issues and corruption
+      - qdrant_storage:/qdrant/storage
+      - qdrant_snapshots:/qdrant/snapshots
+    environment:
+      QDRANT__STORAGE__PERFORMANCE__MAX_SHARD_COUNT: 1
+      QDRANT__LOG_LEVEL: INFO
+      # Enable recovery mode to handle corruption gracefully
+      QDRANT_ALLOW_RECOVERY_MODE: "true"
+      # Storage configuration for data integrity
+      QDRANT__STORAGE__OPTIMIZER__INDEXING_THRESHOLD: 20000
+      QDRANT__STORAGE__OPTIMIZER__FLUSH_INTERVAL_SEC: 5
+      QDRANT__STORAGE__OPTIMIZER__MAX_OPTIMIZATION_THREADS: 2
+      # WAL (Write-Ahead Log) configuration for crash recovery
+      QDRANT__STORAGE__WAL__WAL_CAPACITY_MB: 32
+      QDRANT__STORAGE__WAL__WAL_SEGMENTS_AHEAD: 0
+      # Additional storage settings for Windows/Docker stability
+      QDRANT__STORAGE__PERFORMANCE__MAX_SEARCH_THREADS: 2
+    # Graceful shutdown configuration - increased for Windows
+    stop_grace_period: 60s
+    # Health check to ensure Qdrant is ready
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 5 bash -c '</dev/tcp/localhost/6333' || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M

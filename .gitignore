@@ -1,0 +1,111 @@
+# Python - Cache files
+*.py[cod]
+*.pyo
+*.pyd
+*.pyc
+*.cpython-*.pyc
+**/*.pyc
+**/*.cpython-*.pyc
+
+__pycache__/
+**/__pycache__/
+**/__pycache__/**
+*__pycache__/
+
+
+backend/__pycache__/
+backend/app/__pycache__/
+backend/app/api/__pycache__/
+backend/app/core/__pycache__/
+backend/app/ml/__pycache__/
+backend/app/ml/embeddings/__pycache__/
+backend/app/ml/youtube/__pycache__/
+research_logs/
+# Python - Other
+.Python
+.pytest_cache/
+.mypy_cache/
+
+# Virtual environments
+.venv
+venv
+**/venv
+**/.venv
+env
+*.venv
+backend/.venv
+backend/venv
+cd 
+# Node / Frontend
+node_modules/
+.next/
+.turbo/
+*.log
+
+# Environment files
+.env
+env/*.env
+env/local.env
+env/dev.env
+env/prod.env
+
+# Models and data
+models/
+data/
+
+datasets/*
+
+*.cache/
+**/.cache/
+
+# IDE / OS files
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+.vscode/**
+**/.vscode/
+**/.vscode/**
+*.code-workspace
+
+# Build / dist
+dist/
+build/
+*.egg-info/
+
+# Coverage / reports
+coverage/
+.coverage
+*.lcov
+
+# Docker
+*.pid
+*.seed
+tmp/
+
+# Uploads and TTS files
+backend/uploads/
+uploads/
+*.wav
+*.mp3
+*.webm
+*.ogg
+# Project specific ignores
+*.docx
+backend/vector_db/
+PDF Module Code/
+Stracture
+data/youtube/raw/
+data/youtube/processed/
+data/youtube/transcripts/
+docs/FYP-DMRSCE-Mid-Presenatation.pptx
+docs/pandoc_dir/
+
+# Additional Ignores
+*.zip
+*.tar
+*.gz
+*.tsbuildinfo
+*.lnk
+backend/package-lock.json

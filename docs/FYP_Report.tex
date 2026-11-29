@@ -1,0 +1,320 @@
+\documentclass[12pt,a4paper]{report}
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{geometry}
+\geometry{a4paper, margin=1in}
+\usepackage{titlesec}
+\usepackage{cite}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{float}
+\usepackage{enumitem}
+
+\title{\textbf{Deep Multimodal Retrieval Summarization and Chat Engine (DMRSCE)} \\ \vspace{0.5cm} \large Final Year Project Report}
+\author{Project Team}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+The Deep Multimodal Retrieval Summarization and Chat Engine (DMRSCE) project addresses the growing challenge of information overload in academic research and content consumption. The system provides an integrated platform designed to synthesize information from multi-modal sources, specifically PDF documents and YouTube videos. Utilizing advanced Natural Language Processing (NLP) and Artificial Intelligence models, DMRSCE extracts intelligent summaries, facilitates AI-powered chat interactions, and offers text-to-speech capabilities. The architecture leverages LLaMA 3.1 for generative tasks, OpenAI Whisper for robust speech-to-text transcription, and MeloTTS/VITS for high-quality audio generation. The backbone relies on a hybrid database approach using PostgreSQL for relational data and Qdrant for vector search, coupled with a Next.js frontend and a FastAPI backend. This report details the problem definition, system requirements, architecture, and implementation methodologies of the DMRSCE system.
+\end{abstract}
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\chapter{Introduction}
+\section{Background}
+The exponential growth of digital content, including research papers, articles, and video lectures, has made it increasingly difficult for researchers, students, and professionals to efficiently extract and synthesize relevant information. Traditional search and reading methods are time-consuming and often fail to provide concise overviews of multi-modal content. The advent of Large Language Models (LLMs) and advanced speech recognition systems has opened new avenues for automated content extraction and summarization.
+
+\section{Motivation}
+The primary motivation behind DMRSCE is to bridge the gap between vast amounts of raw data (in the form of text and video) and actionable knowledge. By providing a unified interface capable of processing PDFs and YouTube videos, the system empowers users to interact with content dynamically. The ability to "chat" with documents and generate audio summaries enhances accessibility and caters to different learning styles.
+
+\section{Problem Statement}
+Researchers and learners face significant cognitive load and time constraints when reviewing extensive literature and video content. Existing tools often specialize in single modalities (e.g., only PDF summarization or only video transcription) and lack interactive, context-aware querying capabilities. There is a need for a unified, dynamic system that can extract, summarize, and synthesize knowledge from both text and audio-visual sources while allowing users to query the extracted content interactively.
+
+\section{Project Objectives}
+\begin{itemize}
+    \item To develop a multi-modal synthesis engine capable of processing PDF documents and YouTube transcripts.
+    \item To integrate an interactive AI chat interface powered by LLaMA 3.1 for document querying.
+    \item To implement highly accurate speech-to-text functionality using OpenAI Whisper.
+    \item To provide text-to-speech capabilities for audio summarization using MeloTTS/VITS.
+    \item To ensure efficient document retrieval and context matching using Qdrant vector database.
+\end{itemize}
+
+\section{Scope of Project}
+The scope of DMRSCE includes the development of a web-based application featuring a Next.js frontend and a Python FastAPI backend. The system supports uploading PDF files and processing YouTube URLs. It generates summaries, allows Q\&A based on the content, and outputs audio. The project also encompasses containerization using Docker for streamlined deployment.
+
+\section{Research Methodology}
+% TODO: Await specific details from user regarding the chosen research methodology.
+The project follows an agile development methodology, iteratively integrating open-source AI models and optimizing the pipeline for accurate vector retrieval (RAG - Retrieval-Augmented Generation). 
+
+\section{Significance of Study}
+DMRSCE significantly reduces the time required for literature review and content comprehension. By supporting both visual (text) and auditory modalities, it improves information retention and accessibility.
+
+\section{Project Contributions}
+\begin{itemize}
+    \item A robust backend pipeline combining document parsing (PyMuPDF) and YouTube transcription (yt-dlp + Whisper).
+    \item A highly optimized Retrieval-Augmented Generation (RAG) system using Sentence-Transformers and Qdrant.
+    \item A seamless frontend interface built with React, Tailwind CSS, and Framer Motion.
+\end{itemize}
+
+\section{Report Organization}
+This report is organized into chapters covering the problem definition, literature review, software requirements, system design, implementation, and future scope.
+
+\chapter{Problem Definition}
+\section{Existing Problems}
+Currently, analyzing a long research paper or an hour-long educational video requires linear consumption, which is highly inefficient. 
+
+\section{Current Limitations}
+Most available summarization tools either lack context-awareness (failing at specific QA tasks), do not support vector-based semantic search across large documents, or fail to combine multiple modalities in a single workspace.
+
+\section{Challenges Faced by Users}
+\begin{itemize}
+    \item Information overload and cognitive fatigue.
+    \item Difficulty in pinpointing specific facts within large PDFs.
+    \item Inability to quickly skim through video lectures without watching the entire content.
+\end{itemize}
+
+\section{Need for Proposed System}
+A tool like DMRSCE is necessary to automate extraction, provide rapid summarization, and offer interactive querying, thereby enhancing productivity.
+
+\section{Problem Analysis}
+% TODO: Await detailed problem analysis or case studies from the user.
+
+\section{Proposed Solution Overview}
+The proposed solution is a web application where users can upload PDFs or input YouTube URLs. The backend extracts text/transcripts, chunks the data, generates embeddings via Sentence-Transformers, and stores them in Qdrant. When a user asks a question, the system retrieves relevant chunks and uses LLaMA 3.1 to generate a context-aware answer. 
+
+\chapter{Literature Review}
+\section{Introduction}
+This chapter reviews existing systems and literature related to text summarization, speech recognition, and Retrieval-Augmented Generation (RAG).
+
+\section{Existing Systems Review}
+% TODO: Await competitor analysis and existing systems from user to populate this section.
+Currently, systems like ChatPDF and YouTube Summary extensions exist, but they are often isolated. 
+
+\section{Competitor Analysis}
+% TODO: Update when competitor data is provided.
+
+\section{Comparative Analysis}
+% TODO: Update with comparison tables when data is provided.
+
+\section{Gap Analysis}
+% TODO: Update with Gap Analysis Tables when data is provided.
+
+\section{Research Findings}
+% TODO: Update with research papers/findings when provided.
+
+\section{Summary}
+% TODO: Update when literature review is complete.
+
+\chapter{Software Requirements Specification (SRS)}
+\section{Introduction}
+\subsection{Document Purpose}
+This chapter defines the functional and non-functional requirements of the DMRSCE system.
+
+\subsection{Product Scope}
+A web-based platform for researchers and students for multi-modal summarization.
+
+\subsection{Definitions, Acronyms and Abbreviations}
+\begin{itemize}
+    \item \textbf{LLM:} Large Language Model
+    \item \textbf{RAG:} Retrieval-Augmented Generation
+    \item \textbf{TTS:} Text-to-Speech
+    \item \textbf{STT:} Speech-to-Text
+\end{itemize}
+
+\section{Overall Description}
+\subsection{Product Perspective}
+The system consists of a Next.js SPA (Single Page Application) communicating via RESTful APIs to a FastAPI backend.
+
+\subsection{Product Functions}
+PDF upload, YouTube URL processing, document chatting, text summarization, audio generation.
+
+\subsection{User Characteristics}
+Students, researchers, academics, and professionals seeking rapid content consumption.
+
+\section{Specific Requirements}
+\subsection{External Interfaces}
+\subsubsection{User Interface}
+A responsive web interface built with React 19, Tailwind CSS, and Framer Motion. 
+
+\subsubsection{APIs}
+REST APIs provided by FastAPI, including endpoints: \texttt{/api/auth}, \texttt{/api/youtube}, \texttt{/api/speech}, \texttt{/api/pdf}, \texttt{/api/summarize}.
+
+\subsubsection{Database}
+\begin{itemize}
+    \item \textbf{PostgreSQL:} For user authentication, logs, and metadata (using SQLAlchemy).
+    \item \textbf{Qdrant:} For storing vector embeddings of document chunks.
+\end{itemize}
+
+\subsubsection{Third Party Services}
+OpenAI Whisper (local), LLaMA 3.1 (local via llama-cpp-python), MeloTTS.
+
+\subsection{Functional Requirements}
+\begin{enumerate}
+    \item \textbf{FR-1:} The system shall allow users to upload PDF documents.
+    \item \textbf{FR-2:} The system shall extract text from uploaded PDFs using PyMuPDF.
+    \item \textbf{FR-3:} The system shall accept YouTube URLs and download transcripts using yt-dlp.
+    \item \textbf{FR-4:} The system shall generate vector embeddings for text chunks using Sentence-Transformers.
+    \item \textbf{FR-5:} The system shall provide a chat interface to query processed documents using LLaMA 3.1.
+\end{enumerate}
+
+\subsection{Non-Functional Requirements}
+\subsubsection{Security}
+JWT-based authentication using Passlib and python-jose.
+
+\subsubsection{Performance}
+Optimized vector search using Qdrant to ensure sub-second retrieval times.
+
+\chapter{Software Design Specification}
+\section{Development Methodology}
+Agile development utilizing Docker for continuous integration.
+
+\section{System Overview}
+\subsection{Architecture Design}
+\subsubsection{High-Level Architecture}
+Client-Server architecture. The Next.js frontend sends requests to the FastAPI backend, which interfaces with PostgreSQL, Qdrant, and local ML models.
+
+\subsubsection{AI Architecture}
+\begin{itemize}
+    \item \textbf{Embeddings:} \texttt{sentence-transformers/all-MiniLM-L6-v2} (or similar).
+    \item \textbf{Generation:} LLaMA 3.1 via \texttt{llama-cpp-python}.
+    \item \textbf{Transcription:} OpenAI Whisper.
+\end{itemize}
+
+\section{Data Design}
+\subsection{Data Dictionary}
+The following tables outline the core database schema implemented in PostgreSQL via SQLAlchemy:
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|l|p{6cm}|}
+\hline
+\textbf{Attribute} & \textbf{Data Type} & \textbf{Description} \\ \hline
+id & Integer (PK) & Primary Key \\ \hline
+username & String(100) & Unique username \\ \hline
+email & String(255) & Unique user email \\ \hline
+hashed\_password & String(255) & Encrypted password \\ \hline
+is\_active & Boolean & User account status \\ \hline
+is\_admin & Boolean & Admin privilege flag \\ \hline
+\end{tabular}
+\caption{Data Dictionary: \texttt{users} Table}
+\end{table}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|l|p{6cm}|}
+\hline
+\textbf{Attribute} & \textbf{Data Type} & \textbf{Description} \\ \hline
+id & Integer (PK) & Primary Key \\ \hline
+user\_id & Integer (FK) & Foreign Key to \texttt{users.id} \\ \hline
+video\_id & String(50) & YouTube Video ID \\ \hline
+video\_url & String(500) & Full URL of the video \\ \hline
+title & String(500) & Video title \\ \hline
+duration\_seconds & Integer & Duration of video \\ \hline
+is\_transcribed & Boolean & Status of Whisper transcription \\ \hline
+is\_indexed & Boolean & Status of Qdrant vector indexing \\ \hline
+\end{tabular}
+\caption{Data Dictionary: \texttt{youtube\_videos} Table}
+\end{table}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|l|p{6cm}|}
+\hline
+\textbf{Attribute} & \textbf{Data Type} & \textbf{Description} \\ \hline
+id & Integer (PK) & Primary Key \\ \hline
+filename & String(255) & Name of uploaded PDF \\ \hline
+file\_path & String(500) & Local storage path \\ \hline
+total\_pages & Integer & Page count \\ \hline
+status & String(50) & Processing status \\ \hline
+\end{tabular}
+\caption{Data Dictionary: \texttt{pdf\_documents} Table}
+\end{table}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{|l|l|p{6cm}|}
+\hline
+\textbf{Attribute} & \textbf{Data Type} & \textbf{Description} \\ \hline
+id & Integer (PK) & Primary Key \\ \hline
+user\_id & Integer (FK) & Foreign Key to \texttt{users.id} \\ \hline
+video\_id & Integer (FK) & Foreign Key to video \\ \hline
+question & Text & User's query \\ \hline
+answer & Text & AI-generated response \\ \hline
+sources & JSONB & RAG context sources used \\ \hline
+\end{tabular}
+\caption{Data Dictionary: \texttt{youtube\_qa\_history} Table}
+\end{table}
+\textit{Currently identifying user schemas and summary\_logs (including key\_points column) based on SQLAlchemy models.}
+
+\chapter{Implementation and Testing}
+\section{Development Environment}
+\begin{itemize}
+    \item \textbf{OS:} Windows/Linux (Dockerized)
+    \item \textbf{Languages:} Python 3.10+, TypeScript
+    \item \textbf{Package Managers:} npm, pip
+\end{itemize}
+
+\section{Technology Stack}
+\begin{itemize}
+    \item \textbf{Frontend:} Next.js 15, React 19, Tailwind CSS, Zustand, Axios
+    \item \textbf{Backend:} FastAPI, Uvicorn, SQLAlchemy
+    \item \textbf{Database:} PostgreSQL, Qdrant
+    \item \textbf{AI Models:} LLaMA 3.1, Whisper, Sentence-Transformers, MeloTTS
+\end{itemize}
+
+\section{Frontend Implementation}
+Implemented using Next.js App Router, with Zustand for state management and Framer Motion for UI animations.
+
+\section{Backend Implementation}
+Asynchronous Python backend utilizing FastAPI. Includes robust error handling, CORS configuration, and modular routers for speech, pdf, and youtube processing.
+
+\section{Database Implementation}
+PostgreSQL is managed via SQLAlchemy ORM. Qdrant is accessed via \texttt{qdrant-client}.
+
+\section{Testing Strategy}
+% TODO: Await Test Results from user.
+\begin{itemize}
+    \item \textbf{Unit Testing:} Tested backend functions like Whisper loading (\texttt{test\_whisper.py}) and ML models (\texttt{test\_models.py}).
+\end{itemize}
+
+\chapter{Results and Discussion}
+% TODO: Await Experimental Results, Performance Tables, and Accuracy graphs.
+
+\chapter{Conclusion and Future Work}
+\section{Conclusion}
+DMRSCE successfully integrates various AI components to provide a unified platform for multimodal research summarization.
+
+\section{Future Enhancements}
+% TODO: To be updated based on project completion.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\appendix
+\chapter{Architecture Diagrams}
+\textit{Note: The architecture diagrams have been generated in Mermaid.js format and are available in the \texttt{docs/diagrams/} directory.}
+\begin{itemize}
+    \item \textbf{High-Level Architecture:} \texttt{docs/diagrams/high\_level\_architecture.md}
+    \item \textbf{Data Flow Diagrams:} \texttt{docs/diagrams/dfd\_level\_0\_1.md}
+\end{itemize}
+
+\chapter{UML Diagrams}
+\textit{Note: The following UML diagrams are available in the \texttt{docs/diagrams/} directory in Mermaid.js format:}
+\begin{itemize}
+    \item \textbf{Use Case Diagram:} \texttt{docs/diagrams/use\_case\_diagram.md}
+    \item \textbf{Sequence Diagram (RAG Flow):} \texttt{docs/diagrams/sequence\_diagram.md}
+    \item \textbf{Entity-Relationship (ER) Diagram:} \texttt{docs/diagrams/er\_diagram.md}
+\end{itemize}
+
+\chapter{Screenshots \& Testing Evidence}
+% TODO: Insert screenshots when provided.
+
+\end{document}

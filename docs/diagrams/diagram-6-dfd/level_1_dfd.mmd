@@ -1,0 +1,24 @@
+flowchart TD
+    classDef process fill:#e6e6e6,stroke:#333,stroke-width:2px,color:#000,shape:circle;
+    classDef entity fill:#fff,stroke:#333,stroke-width:2px,color:#000;
+    classDef datastore fill:#fff,stroke:#333,stroke-width:2px;
+
+    User[User]:::entity
+    
+    P11((1.1 Extract Content)):::process
+    P12((1.2 Chunk Content)):::process
+    P13((1.3 Generate Embeddings)):::process
+    
+    D1[(D1: PostgreSQL DB)]:::datastore
+    D2[(D2: Qdrant Vector DB)]:::datastore
+    
+    %% Input from User (Balances with Level 0)
+    User -->|Upload Docs/Code/URLs| P11
+    
+    %% Sub-processes flows
+    P11 -->|Save Source Metadata| D1
+    P11 -->|Raw Extracted Text| P12
+    P12 -->|Segmented Text Chunks| P13
+    
+    %% Outputs to Data Stores (Balances with Level 0)
+    P13 -->|Text Embeddings| D2

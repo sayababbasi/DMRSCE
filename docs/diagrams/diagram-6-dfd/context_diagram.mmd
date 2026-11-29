@@ -1,0 +1,12 @@
+flowchart LR
+    classDef process fill:#e6e6e6,stroke:#333,stroke-width:2px,color:#000,shape:circle;
+    classDef entity fill:#fff,stroke:#333,stroke-width:2px,color:#000;
+    
+    User[User]:::entity
+    System((0. DMRSCE System)):::process
+    
+    User -->|Upload Documents, Source Code, YouTube URLs| System
+    User -->|Chat Queries, Study Tool Requests| System
+    
+    System -->|AI Generated Answers, Audio TTS| User
+    System -->|Study Flashcards, Code Reviews, Quizzes| User

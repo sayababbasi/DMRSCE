@@ -1,0 +1,91 @@
+flowchart TB
+    %% Styling Definitions for Tiers
+    classDef client fill:#e3f2fd,stroke:#1e88e5,stroke-width:2px,color:#000
+    classDef api fill:#fff3e0,stroke:#f89829,stroke-width:2px,color:#000
+    classDef engine fill:#e8f5e9,stroke:#43a047,stroke-width:2px,color:#000
+    classDef storage fill:#f3e5f5,stroke:#8e24aa,stroke-width:2px,color:#000
+    classDef external fill:#eceff1,stroke:#607d8b,stroke-width:2px,color:#000,stroke-dasharray: 5 5
+
+    subgraph ClientLayer ["1. Client Tier (Frontend - Next.js / React)"]
+        direction LR
+        WebUI[User Web Dashboard]:::client
+        ChatUI[AI Chat & Audio Interface]:::client
+        StudyUI[Flashcards & Quiz UI]:::client
+        CodeUI[Code Review Dashboard]:::client
+    end
+
+    subgraph APILayer ["2. API Gateway Tier (Backend - FastAPI)"]
+        direction LR
+        Auth[JWT Security & Auth]:::api
+        Router[Request Router & Validation]:::api
+        Auth --> Router
+    end
+
+    subgraph AppLayer ["3. Application & Processing Tier (Core Business Logic)"]
+        direction TB
+        subgraph Ingestion ["Content Ingestion Pipeline"]
+            direction LR
+            PDF[PDF Parser & Chunker]:::engine
+            YT[YouTube Transcript Extractor]:::engine
+            Code[Source Code AST Parser]:::engine
+        end
+        
+        subgraph AI_Core ["AI Intelligence Core"]
+            direction LR
+            RAG[RAG Orchestrator]:::engine
+            Study[Study Material Generator]:::engine
+            Review[Code Syntax Analyzer]:::engine
+        end
+        
+        Embed[Text Embedding Generator]:::engine
+    end
+
+    subgraph DataLayer ["4. Data & Persistence Tier"]
+        direction LR
+        PG[(PostgreSQL<br/>Relational Data & Metadata)]:::storage
+        Qdrant[(Qdrant Vector DB<br/>Semantic Embeddings)]:::storage
+        FS[(Local File System<br/>Audio Files & Raw Docs)]:::storage
+    end
+
+    subgraph External ["5. External APIs & AI Models"]
+        direction LR
+        LLaMA((Local LLaMA 3.1<br/>via Ollama)):::external
+        Whisper((Whisper STT<br/>Speech-to-Text)):::external
+        TTS((Edge TTS<br/>Text-to-Speech)):::external
+        YT_API((YouTube Data API)):::external
+    end
+
+    %% Vertical Connections between Tiers
+    WebUI --> APILayer
+    ChatUI --> APILayer
+    StudyUI --> APILayer
+    CodeUI --> APILayer
+
+    Router --> Ingestion
+    Router --> AI_Core
+
+    %% Internal Ingestion Flow
+    YT --> YT_API
+    PDF --> Embed
+    YT --> Embed
+    Code --> Embed
+
+    %% Indexing
+    Embed -->|Stores Vectors| Qdrant
+
+    %% Core Logic to AI Flow
+    RAG -->|Queries| Qdrant
+    RAG -->|Prompts| LLaMA
+    Study -->|Generates via| LLaMA
+    Review -->|Analyzes via| LLaMA
+
+    %% Audio Flow
+    ChatUI -.->|Voice Input| Whisper
+    Whisper -.->|Parsed Text| RAG
+    RAG -.->|Response| TTS
+    TTS -.->|Audio Output| FS
+
+    %% Database Flow
+    Ingestion -->|Saves Progress| PG
+    AI_Core -->|Saves History| PG
+    Ingestion -->|Saves Raw Files| FS

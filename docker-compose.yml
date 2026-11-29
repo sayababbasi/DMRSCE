@@ -1,0 +1,93 @@
+services:
+  db:
+    image: postgres:15-alpine
+    restart: always
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=dmrsce_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    networks:
+      - dmrce_network
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    restart: always
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks:
+      - dmrce_network
+
+  backend:
+    image: dmrsce-backend:latest
+    build:
+      context: ./backend
+      target: dev
+      cache_from:
+        - dmrsce-backend:latest
+    restart: always
+    ports:
+      - "8000:8000"
+    dns:
+      - 8.8.8.8
+      - 8.8.4.4
+    environment:
+      - APP_NAME=D-MRSCE Backend
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/dmrsce_db
+      - POSTGRES_HOST=db
+      - POSTGRES_PORT=5432
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=dmrsce_db
+      - QDRANT_HOST=qdrant
+      - QDRANT_PORT=6333
+      - JWT_SECRET_KEY=local-dev-secret-key-change-in-production
+      - LOG_LEVEL=INFO
+      - ALLOWED_ORIGINS=http://localhost:3000
+    depends_on:
+      - db
+      - qdrant
+    volumes:
+      - ./backend:/app
+      - ./data:/data
+      - ./models:/models
+      - ./env:/env:ro
+      - backend_site_packages:/usr/local/lib/python3.11/site-packages
+    networks:
+      - dmrce_network
+
+  frontend:
+    image: dmrsce-frontend:latest
+    build:
+      context: ./frontend
+      target: dev
+      cache_from:
+        - dmrsce-frontend:latest
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+    networks:
+      - dmrce_network
+
+networks:
+  dmrce_network:
+    driver: bridge
+
+volumes:
+  db_data:
+  qdrant_data:
+  frontend_node_modules:
+  backend_site_packages:

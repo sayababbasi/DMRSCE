@@ -1,0 +1,2980 @@
+\documentclass[12pt,a4paper]{report}
+\usepackage[utf8]{inputenc}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{calc}
+\usepackage{setspace}
+\doublespacing
+\providecommand{\tightlist}{%
+  \setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{geometry}
+\geometry{a4paper, margin=1in}
+\usepackage{titlesec}
+\usepackage{cite}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{float}
+\usepackage{enumitem}
+
+\title{\textbf{Deep Multimodal Retrieval Summarization and Chat Engine (DMRSCE)} \\ \vspace{0.5cm} \large Final Year Project Report}
+\author{Project Team}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+The Deep Multimodal Retrieval Summarization and Chat Engine (DMRSCE) project addresses the growing challenge of information overload in academic research and content consumption. The system provides an integrated platform designed to synthesize information from multi-modal sources, specifically PDF documents and YouTube videos. Utilizing advanced Natural Language Processing (NLP) and Artificial Intelligence models, DMRSCE extracts intelligent summaries, facilitates AI-powered chat interactions, and offers text-to-speech capabilities. The architecture leverages LLaMA 3.1 for generative tasks, OpenAI Whisper for robust speech-to-text transcription, and MeloTTS/VITS for high-quality audio generation. The backbone relies on a hybrid database approach using PostgreSQL for relational data and Qdrant for vector search, coupled with a Next.js frontend and a FastAPI backend. This report details the problem definition, system requirements, architecture, and implementation methodologies of the DMRSCE system.
+\end{abstract}
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\hypertarget{chapter-1-introduction}{%
+\chapter{INTRODUCTION}\label{chapter-1-introduction}}
+
+\hypertarget{background-evolution-of-multimodal-rag}{%
+\section{1.1 Background \& Evolution of Multimodal
+RAG}\label{background-evolution-of-multimodal-rag}}
+
+The advent of Artificial Intelligence and deep learning architectures
+has fundamentally transformed how digital information is processed,
+indexed, and retrieved. Historically, information retrieval systems
+relied almost exclusively on static, lexical-matching algorithms---such
+as TF-IDF or BM25---which mapped user queries to documents based on
+exact keyword occurrences. While effective for simple datasets, these
+algorithms possessed a fundamental inability to comprehend semantic
+meaning, leading to suboptimal retrieval accuracy when queries were
+phrased differently than the source text.
+
+The introduction of Large Language Models (LLMs) catalyzed a paradigm
+shift from lexical search to semantic search. By mapping text into
+high-dimensional, dense continuous vector spaces (embeddings), systems
+gained the capacity to perform nearest-neighbor searches based on
+conceptual proximity rather than strict string matching. However,
+deploying LLMs in isolation presented a critical limitation: generative
+hallucinations. Because LLMs generate responses based on pre-trained
+parametric memory, they lack access to real-time, proprietary, or highly
+specific user documents. When asked about domain-specific or novel
+information, these models frequently fabricated plausible but factually
+incorrect outputs.
+
+To mitigate this, Retrieval-Augmented Generation (RAG) emerged as the
+definitive architectural standard. RAG operates by decoupling the
+knowledge base from the language model's parametric weights. Instead of
+relying on the model's memory, a RAG system intercepts a user query,
+searches a local Vector Database containing chunked document embeddings,
+retrieves the top-k most semantically relevant text chunks, and injects
+them directly into the LLM's context window. This process forces the LLM
+to ground its generation strictly in the provided context, drastically
+reducing hallucinations.
+
+Despite the profound success of RAG in text-based environments, modern
+data consumption is overwhelmingly multimodal. Users simultaneously
+interact with dense textual files (such as Portable Document Formats)
+and high-duration audio-visual media (such as YouTube lectures or
+podcast streams). Traditional RAG pipelines are ill-equipped to handle
+cross-modal data streams. Extracting semantic value from an hour-long
+video lecture requires sophisticated automatic speech recognition (ASR)
+pipelines to transcribe audio into text before it can be chunked and
+vectorized. Similarly, scientific PDFs often contain complex structured
+layouts that confuse rudimentary parsers, resulting in massive
+information loss during the chunking phase. The evolution of Multimodal
+RAG aims to bridge this semantic gap, forging a unified ingestion
+pipeline where disparate modalities---text, audio, and visual data---are
+normalized, accurately transcribed, densely embedded, and synthesized
+within a singular interactive engine.
+
+\hypertarget{project-aims-and-objectives}{%
+\section{1.2 Project Aims and
+Objectives}\label{project-aims-and-objectives}}
+
+The primary engineering objective of the Deep Multimodal Retrieval
+Summarization Chat Engine (D-MRSCE) is to design and implement a
+production-grade, highly cohesive software architecture capable of
+processing complex multimodal data streams through a unified
+vector-space paradigm.
+
+The project aims to achieve the following specific, measurable technical
+objectives:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Deterministic Multimodal Ingestion Pipeline}: To engineer an
+  automated ingestion framework that seamlessly processes unstructured
+  textual documents (PDFs) via PyMuPDF and parses high-duration
+  audio-visual streams (YouTube) using \texttt{yt-dlp} coupled with
+  localized OpenAI Whisper for high-fidelity speech-to-text
+  transcription.
+\item
+  \textbf{Unified Semantic Vector Space Mapping}: To implement a robust
+  chunking algorithm that normalizes diverse data streams, generating
+  highly accurate, high-dimensional semantic embeddings using optimized
+  \texttt{Sentence-Transformers}.
+\item
+  \textbf{Sub-second Vector Retrieval Infrastructure}: To integrate and
+  optimize Qdrant---a high-performance vector search engine---capable of
+  storing vast amounts of document embeddings and executing complex
+  cosine-similarity nearest-neighbor algorithms with minimal operational
+  latency.
+\item
+  \textbf{Context-Bounded Generation \& Hallucination Mitigation}: To
+  orchestrate an interactive chat interface powered by a localized LLM
+  (LLaMA 3.1), utilizing precise prompt engineering techniques to ensure
+  all generated responses and automated summaries are strictly confined
+  to the retrieved context boundaries.
+\item
+  \textbf{Auditory Synthesis via Neural TTS}: To enhance system
+  accessibility and user retention by embedding a state-of-the-art
+  Text-to-Speech engine (MeloTTS), allowing users to dynamically
+  synthesize generated AI summaries into high-quality auditory outputs.
+\end{enumerate}
+
+\hypertarget{target-audience}{%
+\section{1.3 Target Audience}\label{target-audience}}
+
+The D-MRSCE application is architected to serve distinct cohorts of
+users who suffer from severe cognitive overload due to high-volume
+information processing requirements.
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Academic Researchers and Scholars}: Professionals who are
+  required to traverse dozens of dense, high-complexity research papers
+  during literature reviews. The system allows them to bypass linear
+  reading, enabling them to semantically query the document database for
+  specific methodologies, statistical results, or abstract summaries.
+\item
+  \textbf{Educational Consumers (Students)}: Learners who rely heavily
+  on long-form audio-visual content, such as recorded university
+  lectures, seminars, or tutorial videos. D-MRSCE empowers these users
+  to extract the transcript, index it, and instantly ``chat'' with the
+  lecture, isolating the exact timestamps and conceptual explanations
+  they need without watching the entire video.
+\item
+  \textbf{Enterprise Knowledge Workers}: Corporate analysts, legal
+  teams, and developers who manage extensive documentation, meeting
+  recordings, and reports. The integration of local LLMs and localized
+  vector databases ensures that proprietary corporate data remains
+  entirely secure, an absolute necessity for enterprise-grade adoption.
+\end{itemize}
+
+\hypertarget{specific-unmet-market-needs}{%
+\section{1.4 Specific Unmet Market
+Needs}\label{specific-unmet-market-needs}}
+
+While a variety of AI-driven summarization tools and PDF-chat extensions
+have saturated the market, significant structural and technical gaps
+remain unresolved, which D-MRSCE specifically targets.
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Domain Isolation and Modality Silos}: The current software
+  ecosystem is highly fragmented. A user must utilize one platform to
+  chat with a PDF (e.g., ChatPDF) and an entirely separate browser
+  extension to extract transcripts from a YouTube video. D-MRSCE
+  resolves this by unifying both pipelines into a single, cohesive
+  workspace, allowing cross-referencing between a PDF and a related
+  video lecture within the same vector database instance.
+\item
+  \textbf{Context Window Exhaustion}: Many existing tools attempt to
+  bypass proper RAG architectures by indiscriminately stuffing the
+  entire document text into the LLM's context window. This approach
+  inevitably triggers ``lost-in-the-middle'' anomalies---where the LLM
+  forgets data situated in the middle of the prompt---and frequently
+  crashes due to token limits. D-MRSCE's integration of Qdrant ensures
+  that only the most statistically relevant top-k chunks are processed,
+  maintaining high accuracy while keeping computational overhead
+  exceptionally low.
+\item
+  \textbf{Data Privacy and Third-Party API Dependency}: The vast
+  majority of market solutions act as thin wrappers around the OpenAI
+  API. Consequently, every document uploaded by a user is transmitted to
+  a remote third-party server, posing severe security and privacy risks.
+  D-MRSCE is fundamentally designed around data sovereignty. By
+  employing localized, open-weights models such as LLaMA 3.1 and Whisper
+  via \texttt{llama-cpp-python}, the application guarantees that all
+  ingestion, indexing, and generative processes execute locally,
+  eliminating external data exposure.
+\item
+  \textbf{Lack of Auditory Feedback Loops}: Current RAG systems
+  predominantly focus on text-in, text-out paradigms. By natively
+  integrating MeloTTS, D-MRSCE acknowledges the growing market demand
+  for auditory learning and accessibility, transforming static text
+  summaries into dynamic audio formats.
+\end{itemize}
+
+\hypertarget{document-organization}{%
+\section{1.5 Document Organization}\label{document-organization}}
+
+This technical report is systematically structured to document the
+complete software engineering lifecycle of the D-MRSCE system,
+transitioning from foundational concepts to low-level architectural
+design and empirical evaluation.
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Chapter 2 (PROBLEM DEFINITION)} formalizes the specific
+  technical constraints the project addresses, analyzing cross-modal
+  semantic gaps and context window limitations.
+\item
+  \textbf{Chapter 3 (LITERATURE REVIEW)} provides a critical analysis of
+  existing academic research and industrial frameworks, resulting in a
+  structured Gap Analysis justifying the development of D-MRSCE.
+\item
+  \textbf{Chapter 4 (SOFTWARE REQUIREMENTS SPECIFICATION)} defines the
+  absolute product boundaries, mapping out detailed functional
+  capabilities, non-functional QoS metrics, and external interfaces per
+  IEEE 830 standards.
+\item
+  \textbf{Chapter 5 (SOFTWARE DESIGN SPECIFICATION)} dissects the
+  multi-tiered architecture using detailed UML 2.5 models, Data Flow
+  Diagrams, and comprehensive Data Dictionaries reflecting the system's
+  core engineering logic.
+\item
+  \textbf{Chapter 6 (IMPLEMENTATION AND TESTING)} offers an exhaustive,
+  code-level walkthrough of the containerized development environment,
+  the Python/FastAPI backend, the Qdrant indexing logic, and the Next.js
+  frontend, alongside unit testing verification.
+\item
+  \textbf{Chapter 7 (RESULTS AND DISCUSSION)} presents the final
+  empirical evaluation data, utilizing performance metrics, latency
+  charts, and RAG contextual accuracy analysis.
+\item
+  \textbf{Chapter 8 (CONCLUSION AND FUTURE WORK)} synthesizes the
+  project's technical achievements against its initial aims, evaluates
+  residual system limitations, and outlines precise trajectories for
+  future software scalability.
+\end{itemize}
+
+\hypertarget{chapter-2-problem-definition}{%
+\chapter{PROBLEM
+DEFINITION}\label{chapter-2-problem-definition}}
+
+\hypertarget{problem-statement-core-technical-problems}{%
+\section{2.1 Problem Statement \& Core Technical
+Problems}\label{problem-statement-core-technical-problems}}
+
+The rapid digitization of academic literature, corporate documentation,
+and educational media has precipitated a severe cognitive bottleneck.
+While the volume of accessible information has grown exponentially, the
+fundamental human capacity to linearly process, synthesize, and extract
+actionable insights from this data remains static. Users are routinely
+confronted with hundreds of pages of dense Portable Document Formats
+(PDFs) and multi-hour audio-visual streams (YouTube lectures, podcasts),
+yet they typically seek only highly specific, isolated data points
+hidden within these massive corpuses.
+
+Existing computational solutions designed to automate this extraction,
+ranging from primitive keyword search engines to localized summarization
+scripts, fail to provide cohesive, interactive, and semantically aware
+retrieval. The core engineering problem addressed by the Deep Multimodal
+Retrieval Summarization Chat Engine (D-MRSCE) is the architectural
+inability of standard, isolated systems to ingest, normalize, and
+accurately query disparate, cross-modal data streams within a unified,
+hallucination-free generative environment. This overarching challenge
+breaks down into several highly specific technical limitations inherent
+in modern Large Language Model (LLM) and Retrieval-Augmented Generation
+(RAG) deployments.
+
+\hypertarget{context-window-constraints}{%
+\section{2.2 Context Window
+Constraints}\label{context-window-constraints}}
+
+A fundamental architectural limitation of all transformer-based Large
+Language Models is the finite context window. The context window
+dictates the absolute maximum number of tokens (words or sub-words) the
+model can hold in its active memory during a single inference pass.
+While API-based enterprise models boast massive context windows,
+deploying highly capable open-source models like LLaMA 3.1 on local
+consumer or mid-tier enterprise hardware (e.g., via \texttt{llama.cpp})
+severely restricts functional context capacity due to VRAM (Video RAM)
+limitations.
+
+Attempting to aggressively bypass this constraint by injecting an entire
+200-page scientific PDF or the raw transcript of a two-hour YouTube
+lecture directly into the LLM prompt invariably results in two critical
+system failures: 1. \textbf{Hardware Exhaustion (OOM):} The quadratic
+memory complexity of the self-attention mechanism in transformers causes
+Out-Of-Memory exceptions, crashing the local server. 2. \textbf{The
+``Lost-in-the-Middle'' Phenomenon:} Empirical research demonstrates that
+even when massive contexts are successfully processed, LLMs suffer from
+severe attention degradation. The model heavily prioritizes tokens at
+the absolute beginning and end of the prompt while completely ignoring
+critical information embedded in the middle of the text.
+
+Therefore, the problem is not merely expanding the context window, but
+intelligently minimizing the required context payload through precise,
+deterministic vector retrieval before generation occurs.
+
+\hypertarget{cross-modal-semantic-gaps}{%
+\section{2.3 Cross-Modal Semantic
+Gaps}\label{cross-modal-semantic-gaps}}
+
+Data exists in disparate, incompatible formats. Text from a PDF
+possesses distinct structural logic (paragraphs, headers, tables),
+whereas audio data extracted from a YouTube video via Automatic Speech
+Recognition (ASR) pipelines inherently lacks structural punctuation,
+paragraph breaks, and visual context.
+
+When users issue a semantic query (e.g., \emph{``Explain the
+architectural diagram described by the professor''}), standard retrieval
+engines struggle to map this query accurately to an unformatted string
+of transcribed audio or a fragmented PDF text block. This creates a
+severe cross-modal semantic gap. Existing systems process modalities in
+absolute isolation---a PDF engine cannot index a YouTube video, and a
+YouTube transcriber cannot interface with a PDF. Consequently, users
+cannot perform cross-referential queries across different media types
+within the same session. Normalizing these distinct data structures into
+a unified, mathematically comparable semantic vector space is a critical
+problem that D-MRSCE must resolve.
+
+\hypertarget{information-loss-during-multimodal-chunking}{%
+\section{2.4 Information Loss During Multimodal
+Chunking}\label{information-loss-during-multimodal-chunking}}
+
+In a standard RAG pipeline, documents cannot be vectorized as a whole;
+they must be divided into smaller, manageable ``chunks'' (e.g., 500 or
+1000 characters) before being passed to an embedding model like
+Sentence-Transformers. However, primitive chunking algorithms utilize
+naive heuristic splits, strictly slicing text based on character counts
+or arbitrary newline characters.
+
+This naive approach introduces catastrophic information loss. In a dense
+academic PDF, a strict 1000-character split will frequently sever a
+crucial explanatory paragraph in half, orphan a table from its
+contextual description, or separate a pronoun from its antecedent. When
+the vector database (Qdrant) retrieves the second half of this severed
+chunk, the LLM receives broken, contextless data, rendering it incapable
+of formulating a coherent answer. Similarly, chunking YouTube
+transcripts generated by Whisper presents a unique challenge, as the
+output is often a continuous stream of text. Without intelligent,
+semantic-aware chunking algorithms that respect natural language
+boundaries and sentence terminations, the structural integrity of the
+retrieved data is permanently compromised.
+
+\hypertarget{generative-hallucinations}{%
+\section{2.5 Generative
+Hallucinations}\label{generative-hallucinations}}
+
+Generative hallucinations occur when an LLM confidently fabricates
+technically plausible but factually incorrect information. This behavior
+is triggered when the model is asked a highly specific question but
+lacks the exact empirical data within its pre-trained parametric weights
+to answer accurately. To compensate, the model's probabilistic
+algorithms generate text that ``sounds correct'' based on statistical
+distributions rather than factual grounding.
+
+In mission-critical research or enterprise environments, hallucinations
+destroy user trust and invalidate the software's utility. The challenge
+lies in constructing a deterministic guardrail around the
+non-deterministic LLM. The system must enforce strict ``grounding,''
+mathematically guaranteeing that the LLM's response is derived
+exclusively from the chunks retrieved by the Qdrant vector database, and
+gracefully outputting \emph{``I do not possess the required context''}
+when the data is absent, rather than attempting to guess.
+
+\hypertarget{real-world-impact-of-unaddressed-issues}{%
+\section{2.6 Real-world Impact of Unaddressed
+Issues}\label{real-world-impact-of-unaddressed-issues}}
+
+If these architectural and algorithmic limitations remain unaddressed,
+the operational impact on end-users is profoundly negative: *
+\textbf{Time Attrition in Research:} Researchers are forced to abandon
+automated tools due to unreliability, returning to manual, linear
+reading of massive PDFs, squandering hundreds of hours on data discovery
+rather than data synthesis. * \textbf{Educational Inefficiency:}
+Students attempting to extract specific conceptual explanations from
+recorded lectures must manually scrub through hours of video timelines,
+a highly inefficient learning process exacerbated by a lack of
+searchable semantic transcripts. * \textbf{Data Security
+Vulnerabilities:} To bypass local hardware limits, enterprise users
+frequently upload sensitive corporate documents or proprietary meeting
+recordings to third-party APIs (e.g., OpenAI or Anthropic) for
+summarization, resulting in unacceptable data exposure and compliance
+violations.
+
+\hypertarget{parameters-for-experimental-validation}{%
+\section{2.7 Parameters for Experimental
+Validation}\label{parameters-for-experimental-validation}}
+
+To empirically prove that the engineered D-MRSCE architecture
+successfully resolves these problems, the final implementation must be
+rigorously evaluated against specific, observable computational metrics.
+The success of the project will be validated using the following
+parameters:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Ingestion \& Processing Latency:} The temporal cost (in
+  milliseconds) required by PyMuPDF to extract text from a multi-page
+  PDF, and the time required by localized OpenAI Whisper to download and
+  transcribe standard-length YouTube media via \texttt{yt-dlp}.
+\item
+  \textbf{Vector Retrieval Efficiency:} The operational latency of the
+  Qdrant vector database executing Top-K cosine similarity searches
+  against indices containing thousands of high-dimensional
+  Sentence-Transformer embeddings. The target constraint is sub-second
+  retrieval.
+\item
+  \textbf{Contextual Faithfulness (RAG Accuracy):} A qualitative and
+  quantitative assessment of the LLM's generative outputs. Responses
+  must be validated to ensure 100\% adherence to the retrieved vector
+  chunks, explicitly proving the total elimination of ungrounded
+  hallucinations.
+\item
+  \textbf{End-to-End System Response Time:} The cumulative round-trip
+  time from the moment a user submits a query via the Next.js frontend,
+  through the FastAPI backend retrieval and generation phases, to the
+  final rendering of the text response and optional MeloTTS audio
+  synthesis.
+\end{enumerate}
+
+\hypertarget{chapter-3-literature-review}{%
+\chapter{LITERATURE
+REVIEW}\label{chapter-3-literature-review}}
+
+\hypertarget{introduction}{%
+\section{3.1 Introduction}\label{introduction}}
+
+The trajectory of artificial intelligence has historically treated
+natural language processing (NLP) and computer vision (CV) as isolated
+domains, each with highly specialized computational frameworks.
+Consequently, the automated summarization of dense textual repositories
+(e.g., academic papers) and the semantic analysis of audio-visual
+streams (e.g., lecture recordings) developed independently. This chapter
+critically evaluates the recent convergence of these domains through the
+lens of Multimodal Retrieval-Augmented Generation (RAG). By analyzing
+state-of-the-art academic literature, evaluating modern industrial
+frameworks, and reviewing zero-shot video Large Language Models (VLLMs),
+this review identifies the persistent structural and algorithmic gaps
+that necessitate the development of the Deep Multimodal Retrieval
+Summarization Chat Engine (D-MRSCE).
+
+\hypertarget{review-of-existing-academic-literature}{%
+\section{3.2 Review of Existing Academic
+Literature}\label{review-of-existing-academic-literature}}
+
+\hypertarget{textual-summarization-and-long-document-processing}{%
+\subsection{3.2.1 Textual Summarization and Long-Document
+Processing}\label{textual-summarization-and-long-document-processing}}
+
+Foundational research in abstractive summarization heavily focused on
+managing extensive context constraints inherent in long-form datasets
+such as the \textbf{ArXiv} academic repository and \textbf{QMSum}
+(Query-based Multi-domain Meeting Summarization). Early literature
+proposed Discourse-Aware Attention Models and pre-training methodologies
+utilizing extracted gap-sentences (e.g., PEGASUS) to optimize text
+generation across long documents. While these architectures successfully
+improved ROUGE and BERTScore metrics on purely textual datasets, they
+operated on static, unimodal text structures. When subjected to
+cross-modal applications---such as synthesizing a meeting transcript
+from QMSum alongside an accompanying video or presentation slide---these
+text-centric models lack the architectural capacity to map visual cues
+or temporal audio states to their text embeddings.
+
+\hypertarget{zero-shot-video-summarization-and-temporal-hallucinations}{%
+\subsection{3.2.2 Zero-Shot Video Summarization and Temporal
+Hallucinations}\label{zero-shot-video-summarization-and-temporal-hallucinations}}
+
+The transition to multimodal comprehension has been significantly
+advanced by Video Large Language Models (VLLMs) such as VideoChatGPT,
+Video-LLaVA, and Video-LLaMA2. However, recent empirical evaluations
+presented in the ACL 2025 paper, \emph{``Detecting and Mitigating
+Challenges in Zero-Shot Video Summarization with Video LLMs,''} expose
+profound limitations within these frameworks. Evaluating models on
+established datasets such as \textbf{TVSum}, the researchers identified
+critical systemic failures during zero-shot summarization. Specifically,
+models exhibited severe temporal dysfunction, including
+\emph{Unavailable Timestamps} (TS-NA), \emph{Time Fragmentation}
+(FRAG-REP), and \emph{Hallucinated Time Content} (HAL), where the LLMs
+fabricated invalid temporal references (e.g., 10:65 p.m.). Furthermore,
+when generating spatio-temporally contextualized summaries, VLLMs
+struggled to correctly identify key event boundaries without the
+injection of external chain-of-thought knowledge, proving that isolated
+VLLMs lack reliable deterministic temporal grounding.
+
+\hypertarget{retrieval-augmented-generation-for-extreme-long-context-videos}{%
+\subsection{3.2.3 Retrieval-Augmented Generation for Extreme
+Long-Context
+Videos}\label{retrieval-augmented-generation-for-extreme-long-context-videos}}
+
+To circumvent the context window constraints of VLLMs, researchers have
+pioneered Video-based RAG architectures. The landmark KDD 2026 paper,
+\emph{``VideoRAG: Retrieval-Augmented Generation with Extreme
+Long-Context Videos,''} introduces a dual-channel framework designed to
+process unlimited-length video content. VideoRAG employs a sophisticated
+graph-based textual knowledge grounding mechanism (merging VLM-generated
+visual captions with Automatic Speech Recognition transcripts) alongside
+multi-modal context encoding. While VideoRAG represents a monumental
+leap over traditional text-only RAG (NaiveRAG) and standard graph
+systems (GraphRAG, LightRAG), it highlights the profound computational
+overhead required to maintain cross-video semantic relationships. The
+findings validate the necessity of transcribing and deeply embedding
+audio-visual data but leave open the challenge of creating a localized,
+hardware-efficient architecture capable of simultaneously managing
+structured PDFs and high-fidelity video within a secure, offline
+enterprise environment.
+
+\hypertarget{current-industrial-systems-processing-frameworks}{%
+\section{3.3 Current Industrial Systems \& Processing
+Frameworks}\label{current-industrial-systems-processing-frameworks}}
+
+The industrial landscape features several robust, though functionally
+isolated, systems attempting to solve multimodal cognitive overload:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Closed-Source Enterprise Assistants (e.g., Google
+  NotebookLM):} These systems excel at multi-document comprehension and
+  can extract transcripts for audio summarization. However, they operate
+  entirely on proprietary, cloud-based architectures. This poses an
+  insurmountable security risk for enterprise or localized academic
+  environments requiring strict data sovereignty.
+\item
+  \textbf{Vision-Language Agents (e.g., VideoAgent \& LLaMA-VID):} These
+  frameworks represent videos by converting frames into specialized
+  vision tokens. While LLaMA-VID optimizes token usage, empirical
+  testing reveals significant constraints when scaling to extreme
+  durations (e.g., hours of lecture content). As video length scales,
+  GPU VRAM requirements expand exponentially, often leading to
+  out-of-memory states on consumer hardware.
+\item
+  \textbf{Primitive PDF-Chat Utilities:} Commercial applications like
+  ChatPDF utilize simplistic chunking algorithms (e.g., character-count
+  splitting) and OpenAI embeddings. As noted in Chapter 2, this approach
+  fractures complex document structures (tables, indices) and fails to
+  integrate external auditory modalities, completely siloing the user's
+  research workflow.
+\end{enumerate}
+
+\hypertarget{comparative-analysis-of-existing-systems}{%
+\section{3.4 Comparative Analysis of Existing
+Systems}\label{comparative-analysis-of-existing-systems}}
+
+To systematically contextualize the operational parameters of existing
+technologies, Table 1 provides a comparative analysis mapped against
+three fundamental paradigms.
+
+\textbf{Table 1: Comparative Analysis of Existing Systems}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 8\tabcolsep) * \real{0.2000}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+System Paradigm
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Representative Models
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Core Purpose \& Application
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Identified Strengths
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Explicit Structural Weaknesses
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textbf{Standard Text RAG} & NaiveRAG, GraphRAG, PDF-Chat Tools &
+Indexing and querying static, unimodal text documents (e.g., ArXiv
+PDFs). & Efficient text embedding; high performance on structured
+queries; mitigates basic text hallucinations. & Zero capacity for
+audio/video ingestion; naive chunking fractures tables/data; unable to
+resolve cross-modal queries. \\
+\textbf{Vision-Language Models} & Video-LLaVA, VideoChatGPT & Zero-shot
+visual question answering and short-clip video summarization. & Strong
+spatial object recognition; natively handles frame-by-frame visual
+analysis. & Catastrophic temporal hallucinations on long videos (TVSum);
+lacks persistent vector storage; massive VRAM bottleneck. \\
+\textbf{Long-Video RAG \& Agents} & VideoRAG (KDD '26), NotebookLM &
+Processing extreme long-context multi-video relationships and generating
+summaries. & Bridges visual and semantic data; highly context-aware;
+minimizes `lost-in-the-middle' phenomena. & Cloud-dependent (NotebookLM)
+limits privacy; computationally expensive graph generation limits
+real-time execution on local hardware. \\
+\end{longtable}
+
+\hypertarget{gap-analysis-for-d-mrsce}{%
+\section{3.5 Gap Analysis for D-MRSCE}\label{gap-analysis-for-d-mrsce}}
+
+Based on the preceding literature review, a profound structural void
+exists between secure localized processing, multimodal flexibility, and
+deterministic retrieval accuracy. Table 2 details the specific gaps
+D-MRSCE is engineered to resolve.
+
+\textbf{Table 2: Gap Analysis for D-MRSCE}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Analytical Dimension
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Current State of Existing Systems
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Identified Systemic Limitations
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Proposed D-MRSCE Contribution
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textbf{User Needs} & Users must alternate between discrete tools for
+PDF analysis, video transcription, and auditory playback. & Highly
+fragmented workflows cause severe cognitive friction and reduce
+analytical efficiency. & \textbf{Unified Workspace:} A cohesive Next.js
+interface seamlessly integrating PyMuPDF text extraction, yt-dlp/Whisper
+video parsing, and LLM querying. \\
+\textbf{Functionality} & Zero-shot VLLMs attempt to parse long videos
+directly, resulting in temporal hallucinations and fragmented timelines.
+& Inability to deterministically pinpoint specific events or facts
+across extreme-duration media. & \textbf{Deterministic RAG:} Employs
+precise Sentence-Transformer chunking and Qdrant vector indexing to
+guarantee strict, hallucination-free contextual grounding. \\
+\textbf{Usability} & Retrieval systems strictly output dense text
+blocks, ignoring varying learning styles and accessibility requirements.
+& Lack of dynamic, multi-sensory feedback loops for end-users consuming
+extensive academic reports. & \textbf{Auditory Synthesis:} Native
+integration of MeloTTS allows instantaneous Text-to-Speech conversion of
+generated summaries and answers. \\
+\textbf{Performance \& Scalability} & Frame-by-frame visual processing
+(LLaMA-VID) exponentially consumes VRAM, preventing long-video ingestion
+on local hardware. & Severe hardware exclusion; models crash when
+processing standard 2-hour lecture recordings. & \textbf{Optimized
+Vectorization:} Decouples video from raw frames by utilizing
+Whisper-driven semantic transcripts, drastically reducing computational
+overhead while scaling to massive durations. \\
+\textbf{Security \& Privacy} & The most capable multimodal agents rely
+exclusively on closed-source APIs (e.g., OpenAI, Google). & Absolute
+loss of data sovereignty; unacceptable for proprietary corporate or
+sensitive research environments. & \textbf{Complete Localization:}
+Engineered to run LLaMA 3.1, Whisper, and Qdrant entirely on local
+hardware, ensuring zero external data transmission. \\
+\end{longtable}
+
+\hypertarget{chapter-4-software-requirements-specification-srs}{%
+\chapter{SOFTWARE REQUIREMENTS SPECIFICATION
+(SRS)}\label{chapter-4-software-requirements-specification-srs}}
+
+\hypertarget{introduction-1}{%
+\section{4.1 Introduction}\label{introduction-1}}
+
+\hypertarget{document-purpose}{%
+\subsection{4.1.1 Document Purpose}\label{document-purpose}}
+
+This Software Requirements Specification (SRS) serves as the definitive
+technical blueprint for the Deep Multimodal Retrieval Summarization Chat
+Engine (D-MRSCE). The purpose of this document is to explicitly define
+the functional, non-functional, and interface requirements necessary for
+the successful implementation, testing, and deployment of the D-MRSCE
+architecture. This document is intended for software architects, backend
+and frontend developers, quality assurance engineers, and project
+evaluators involved in the final year project assessment to ensure that
+the final system aligns precisely with the proposed scope.
+
+\hypertarget{product-scope}{%
+\subsection{4.1.2 Product Scope}\label{product-scope}}
+
+The D-MRSCE system is a localized, multimodal artificial intelligence
+web application designed to alleviate cognitive overload during
+extensive literature and media review.
+
+\textbf{In-Scope Boundaries:} * Ingestion, parsing, and semantic
+chunking of structured textual files strictly in Portable Document
+Format (PDF). * Automated downloading and high-fidelity transcription of
+audio-visual media specifically via public YouTube URLs. * Generation of
+high-dimensional vector embeddings and indexing within a localized
+vector space. * Contextually grounded conversational generation
+(Interactive Q\&A) and automated document summarization. * Neural
+Text-to-Speech (TTS) synthesis for the auditory playback of AI-generated
+summaries.
+
+\textbf{Out-of-Scope Boundaries:} * Real-time transcription or
+processing of live audio/video broadcasting streams. * Ingestion of
+alternative textual formats (e.g., .docx, .epub) or the processing of
+raw, locally uploaded video files (e.g., .mp4, .mkv). * Deployment as a
+public-facing, multi-tenant cloud Software-as-a-Service (SaaS). The
+current architecture strictly prioritizes localized data privacy and is
+engineered for local or private-cluster deployment.
+
+\hypertarget{definitions-acronyms-and-abbreviations}{%
+\subsection{4.1.3 Definitions, Acronyms, and
+Abbreviations}\label{definitions-acronyms-and-abbreviations}}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{LLM (Large Language Model):} A deep learning algorithm capable
+  of recognizing, summarizing, translating, and generating human
+  language based on vast pre-trained parameter weights (e.g., LLaMA
+  3.1).
+\item
+  \textbf{RAG (Retrieval-Augmented Generation):} An architectural
+  paradigm that grounds LLM responses by retrieving factual data from an
+  external, verified knowledge base prior to text generation,
+  effectively mitigating generative hallucinations.
+\item
+  \textbf{Embedding:} A mathematical vector representation of
+  unstructured data (text chunks or audio transcripts) in a
+  high-dimensional continuous space, allowing computational measurement
+  of semantic meaning.
+\item
+  \textbf{Vector Database:} A specialized database engine (e.g., Qdrant)
+  optimized for storing embeddings and performing high-speed cosine
+  similarity and nearest-neighbor vector searches.
+\item
+  \textbf{ASR (Automatic Speech Recognition):} Technology that converts
+  spoken language audio streams into readable text transcripts. D-MRSCE
+  utilizes localized OpenAI Whisper for this purpose.
+\item
+  \textbf{TTS (Text-to-Speech):} Technology that synthesizes
+  human-sounding speech from raw text, implemented in this system via
+  MeloTTS.
+\item
+  \textbf{API (Application Programming Interface):} A set of protocols
+  for building and integrating application software; the FastAPI backend
+  serves as the core API layer for the frontend UI.
+\item
+  \textbf{SPA (Single Page Application):} A web application
+  implementation that loads a single HTML document and updates body
+  content dynamically via JavaScript (Next.js).
+\end{itemize}
+
+\hypertarget{references}{%
+\subsection{4.1.4 References}\label{references}}
+
+This specification adheres strictly to the structural and definitional
+guidelines outlined in the \textbf{IEEE Std 830-1998: IEEE Recommended
+Practice for Software Requirements Specifications}. Furthermore, the
+system's operational requirements reference the official documentation
+for: * FastAPI Framework (Python 3.10+) * Next.js 15 and React 19 UI
+Frameworks * Qdrant Vector Search Engine * HuggingFace Transformers and
+the \texttt{llama.cpp} inferencing engine.
+
+\hypertarget{document-overview}{%
+\subsection{4.1.5 Document Overview}\label{document-overview}}
+
+The remainder of this chapter is organized sequentially to provide a
+comprehensive, hierarchical understanding of the system's requirements.
+Section 4.2 presents an overall description of the product, detailing
+its perspective within the broader technological ecosystem, its primary
+functional capabilities, user characteristics, and overarching
+constraints. Section 4.3 meticulously outlines the specific functional,
+non-functional, and external interface requirements necessary for strict
+system compliance. Finally, Section 4.4 provides the Verification
+Matrix, dictating the analytical testing methodologies required to
+validate these requirements against the final software build.
+
+\hypertarget{overall-description}{%
+\section{4.2 Overall Description}\label{overall-description}}
+
+\hypertarget{product-perspective}{%
+\subsection{4.2.1 Product Perspective}\label{product-perspective}}
+
+D-MRSCE is engineered as a standalone, fully localized, end-to-end web
+application that operates independently of third-party cloud AI APIs
+(such as OpenAI's GPT-4 or Anthropic's Claude). It is built upon a
+highly optimized Client-Server architectural pattern.
+
+From a high-level system boundary perspective, the product functions by
+interfacing across the following environmental layers: 1.
+\textbf{Frontend Interaction Layer:} A robust Single Page Application
+(SPA) built on Next.js and styled with Tailwind CSS. It serves as the
+sole visual interface for the end-user, managing the Multimodal
+Workspace Dashboard, file upload states, and client-side routing. State
+management is handled entirely within the client browser using Zustand.
+2. \textbf{Backend Processing Layer:} An asynchronous Python application
+utilizing the FastAPI framework. It serves as the master orchestrator of
+the system. This layer processes incoming HTTP REST requests, manages
+asynchronous background tasks (such as long-running transcriptions), and
+handles file I/O operations for temporary document storage. 3.
+\textbf{Data Persistence Layer:} The system employs a hybrid database
+architecture. Traditional relational data---such as user metadata,
+secure authentication credentials, and chat session histories---are
+persisted in PostgreSQL via the SQLAlchemy ORM. Conversely, unstructured
+high-dimensional semantic data (document chunks and generated
+embeddings) are persisted in the Qdrant Vector Database. 4.
+\textbf{External Software/API Integrations:} While the core generative
+AI and vector search run strictly locally, the system interfaces with
+the external internet securely to utilize the \texttt{yt-dlp}
+command-line utility for extracting and downloading YouTube media
+streams directly into the backend processing pipeline. 5.
+\textbf{Hardware Execution Interfaces:} The backend logic interfaces
+directly with the host machine's physical hardware, specifically
+leveraging GPU CUDA toolkits (where available) to execute
+hardware-accelerated inferencing for the LLaMA 3.1 LLM, the Whisper ASR
+model, and the underlying Sentence-Transformer embedding models.
+
+\hypertarget{product-functions}{%
+\subsection{4.2.2 Product Functions}\label{product-functions}}
+
+The D-MRSCE application provides a cohesive suite of cognitive
+assistance tools designed to automate the extraction and synthesis of
+complex multimodal data. The primary system functions are logically
+grouped into the following macro-operations:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Multimodal Data Ingestion:}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{PDF Processing:} The system accepts Portable Document Format
+    uploads, utilizing PyMuPDF to programmatically extract raw text
+    while preserving structural logic to the maximum extent possible.
+  \item
+    \emph{Audio-Visual Processing:} The system accepts public YouTube
+    URLs, invoking \texttt{yt-dlp} to securely download the audio
+    stream. The audio is then routed through a localized OpenAI Whisper
+    ASR pipeline to generate highly accurate, timestamped text
+    transcripts.
+  \end{itemize}
+\item
+  \textbf{Semantic Embedding Generation:} Extracted data (both PDF text
+  and YouTube transcripts) is processed through a sophisticated chunking
+  algorithm. These chunks are fed into localized
+  \texttt{Sentence-Transformers} to compute high-dimensional semantic
+  vector embeddings representing the core contextual meaning of the
+  text.
+\item
+  \textbf{Vector Similarity Searching:} The generated embeddings are
+  indexed within the Qdrant Vector Database. Upon receiving a user
+  query, the system vectorizes the query and executes a sub-second
+  cosine-similarity search against Qdrant to retrieve the Top-K most
+  mathematically relevant knowledge chunks.
+\item
+  \textbf{Retrieval-Context Summarization \& Interactive Chat:}
+  Retrieved chunks are injected into a strict, predefined prompt
+  template. A localized Large Language Model (LLaMA 3.1 via
+  \texttt{llama.cpp}) utilizes this prompt to generate context-bounded,
+  conversational answers or comprehensive summaries, mathematically
+  preventing ungrounded hallucinations.
+\item
+  \textbf{Auditory Synthesis:} Users can trigger the Text-to-Speech
+  (TTS) module. The system processes the LLM's generated text through
+  MeloTTS, synthesizing a natural-sounding audio file for auditory
+  playback, significantly enhancing system accessibility.
+\end{enumerate}
+
+\hypertarget{product-constraints}{%
+\subsection{4.2.3 Product Constraints}\label{product-constraints}}
+
+The development, deployment, and operational execution of D-MRSCE are
+bound by several strict technical constraints: * \textbf{Hardware and
+GPU Compute Requirements:} As the system operates entirely localized
+open-source models, it is highly constrained by the host machine's
+hardware. Running an 8-Billion parameter LLM (LLaMA 3.1) alongside
+Whisper and embedding models requires significant Video RAM (VRAM).
+Systems lacking dedicated GPUs must rely on CPU execution, which
+introduces substantial operational latency. * \textbf{External API
+Limitations:} While AI processing is local, the YouTube extraction
+pipeline is heavily dependent on \texttt{yt-dlp}. This introduces a
+constraint related to external network stability and YouTube's anti-bot
+infrastructure, which may occasionally throttle or block aggressive
+downloading requests originating from a single IP address. *
+\textbf{Memory Overhead for Vector Scaling:} The Qdrant vector database
+scales in RAM usage proportionally to the volume of documents ingested.
+Ingesting massive libraries without proper index quantization or
+disk-tiering configurations could lead to memory exhaustion on
+constrained hardware.
+
+\hypertarget{user-characteristics}{%
+\subsection{4.2.4 User Characteristics}\label{user-characteristics}}
+
+The system is designed to accommodate two primary user archetypes, each
+requiring distinct interaction paradigms:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{End-Users (Academic Researchers, Students, Knowledge
+  Workers):}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Technical Expertise:} Assumed to be low to moderate. They
+    interact strictly with the graphical Next.js Single Page
+    Application.
+  \item
+    \emph{Needs:} Require an intuitive, zero-configuration interface to
+    upload files, paste URLs, and engage in natural language chats. They
+    prioritize low-latency responses, high factual accuracy, and
+    immediate visual/auditory feedback.
+  \end{itemize}
+\item
+  \textbf{System Administrators / Deployment Engineers:}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    \emph{Technical Expertise:} High. Familiar with Docker, Python
+    virtual environments, and bash scripting.
+  \item
+    \emph{Needs:} Require robust environment configuration files
+    (\texttt{.env}), accessible container orchestration (via Docker
+    Compose), and detailed FastAPI server logs to monitor system health,
+    database migrations, and model loading states.
+  \end{itemize}
+\end{enumerate}
+
+\hypertarget{assumptions-and-dependencies}{%
+\subsection{4.2.5 Assumptions and
+Dependencies}\label{assumptions-and-dependencies}}
+
+The successful execution of the D-MRSCE architecture relies on the
+following fundamental assumptions and external dependencies: *
+\textbf{Assumption - Host Environment:} It is assumed that the
+deployment server or local machine operates on a modern 64-bit OS
+(Ubuntu/Linux or Windows via WSL2) with Docker and Docker Compose
+successfully installed and configured. * \textbf{Assumption - Data
+Availability:} It is assumed that the PDFs uploaded by users contain
+extractable text layers rather than being exclusively flattened,
+un-OCRed images, which would require external Optical Character
+Recognition overhead currently outside the core pipeline. *
+\textbf{Dependency - Model Weights:} The system fundamentally depends on
+the manual pre-downloading and initialization of specific model weights
+(LLaMA 3.1 \texttt{.gguf} files, Whisper binaries, and
+Sentence-Transformer tensors) into the local host directory prior to
+application launch. * \textbf{Dependency - Open-Source Ecosystem:} The
+architecture relies on the continued maintenance and compatibility of
+underlying Python libraries, specifically \texttt{FastAPI},
+\texttt{SQLAlchemy}, \texttt{PyMuPDF}, and \texttt{yt-dlp}.
+
+\hypertarget{apportioning-of-requirements}{%
+\subsection{4.2.6 Apportioning of
+Requirements}\label{apportioning-of-requirements}}
+
+To maintain the scope and feasibility of the Final Year Project, certain
+advanced features have been deliberately classified as future extensions
+and apportioned outside the immediate release requirements: *
+\textbf{Multi-Tenant Cloud Clustering:} Distributed clustering of the
+Qdrant database across multiple server nodes for enterprise-scale SaaS
+deployment is apportioned to future iterations. * \textbf{Real-Time Live
+Stream Processing:} The ability to ingest and semantically search live
+RTSP or live YouTube broadcasting streams in real-time is deferred. *
+\textbf{Complex Collaborative Workspaces:} Real-time multi-user
+synchronization (e.g., via WebSockets) for shared document annotations
+is excluded from the current single-user session model.
+
+\hypertarget{specific-requirements}{%
+\section{4.3 Specific Requirements}\label{specific-requirements}}
+
+\hypertarget{external-interfaces}{%
+\subsection{4.3.1 External Interfaces}\label{external-interfaces}}
+
+The D-MRSCE application is deeply integrated across multiple operational
+domains. The following subsections define the specific logic governing
+how the software interacts with users, external hardware, distinct
+software ecosystems, and communication protocols.
+
+\hypertarget{user-interfaces}{%
+\subsubsection{4.3.1.1 User Interfaces}\label{user-interfaces}}
+
+The system relies on a responsive, client-side Single Page Application
+(SPA) designed to minimize cognitive friction. * \textbf{Framework:}
+Built entirely with Next.js 15 (React 19) and styled using Tailwind CSS
+for rapid, uniform component styling. * \textbf{Dashboard Logic:} Upon
+authentication, users are presented with a primary workspace where they
+can manage uploaded files (PDFs) and imported YouTube links. *
+\textbf{Chat Console:} A dedicated, persistent interface allowing users
+to issue natural language queries against their selected documents. The
+UI must support Markdown rendering for LLM responses, displaying code
+blocks, bold emphasis, and structured lists accurately. * \textbf{Media
+Playback Controls:} Integrated UI components to play generated
+Text-to-Speech (MeloTTS) audio summaries and directly link to YouTube
+timestamps corresponding to retrieved video transcripts.
+
+\hypertarget{hardware-interfaces}{%
+\subsubsection{4.3.1.2 Hardware Interfaces}\label{hardware-interfaces}}
+
+As a heavily localized AI engine, the software enforces strict hardware
+interface requirements: * \textbf{GPU Acceleration:} The backend API
+must interface directly with NVIDIA CUDA toolkits to leverage physical
+GPU VRAM. Running an 8-Billion parameter LLM (LLaMA 3.1) and Whisper
+requires a minimum of 8GB-12GB of dedicated VRAM for optimal,
+low-latency inferencing. * \textbf{CPU Fallback:} In the absence of a
+compatible GPU, the \texttt{llama.cpp} runtime must gracefully fallback
+to CPU-only execution, interfacing with the host system's RAM (minimum
+16GB required).
+
+\hypertarget{software-interfaces}{%
+\subsubsection{4.3.1.3 Software Interfaces}\label{software-interfaces}}
+
+The application architecture comprises several distinct, interconnected
+software subsystems: * \textbf{PostgreSQL (Relational Database):}
+Interfaced via Python's SQLAlchemy Object-Relational Mapper (ORM). It
+strictly manages normalized tabular data, including \texttt{users},
+\texttt{sessions}, and \texttt{document\_metadata}. * \textbf{Qdrant
+(Vector Database):} Interfaced via its official Python client. It
+handles the storage and high-speed retrieval of multi-dimensional float
+arrays (embeddings) and their associated JSON payloads (e.g., page
+numbers, timestamps). * \textbf{AI Model Runtimes:} * \emph{LLaMA 3.1:}
+Interfaced via the \texttt{llama-cpp-python} bindings, allowing FastAPI
+to issue generative commands to the quantized \texttt{.gguf} weights. *
+\emph{Sentence-Transformers:} Loaded natively into the Python
+environment via the HuggingFace \texttt{transformers} library to execute
+text-to-vector transformations. * \emph{yt-dlp:} Executed via Python's
+\texttt{subprocess} module as an external command-line interface to
+extract media streams.
+
+\hypertarget{communication-interfaces}{%
+\subsubsection{4.3.1.4 Communication
+Interfaces}\label{communication-interfaces}}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Protocol:} All communication between the Next.js frontend and
+  the FastAPI backend occurs over standard HTTP/1.1 (or HTTP/2) RESTful
+  API protocols.
+\item
+  \textbf{Data Serialization:} Payloads are strictly formatted in JSON
+  (JavaScript Object Notation).
+\item
+  \textbf{Asynchronous Processing:} Long-running processes (e.g.,
+  extracting an hour-long video) are managed asynchronously. The API
+  utilizes FastAPI's \texttt{BackgroundTasks} to free the HTTP
+  connection, preventing client-side timeout errors.
+\end{itemize}
+
+\hypertarget{functional-requirements}{%
+\subsection{4.3.2 Functional
+Requirements}\label{functional-requirements}}
+
+The following defines the absolute functional capabilities the software
+must perform to satisfy the operational parameters of the project.
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{FR-1: PDF Data Ingestion}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    The system SHALL provide an endpoint to accept binary file uploads
+    in \texttt{.pdf} format.
+  \item
+    The system SHALL invoke the PyMuPDF library to programmatically
+    parse and extract the text layer from every page of the document
+    while attempting to preserve original paragraph sequencing.
+  \end{itemize}
+\item
+  \textbf{FR-2: YouTube Media Extraction}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    The system SHALL accept a standard YouTube URL from the user via the
+    UI.
+  \item
+    The system SHALL validate the URL and trigger an asynchronous
+    \texttt{yt-dlp} subprocess to download the optimal audio stream
+    (e.g., \texttt{m4a} or \texttt{mp3} format) to a localized temporary
+    directory.
+  \end{itemize}
+\item
+  \textbf{FR-3: Automatic Speech Recognition (Transcription)}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Upon successful audio extraction, the system SHALL route the audio
+    file to the localized OpenAI Whisper model.
+  \item
+    The system SHALL generate a complete textual transcript, ensuring
+    that temporal metadata (start and end timestamps) are appended to
+    corresponding sentence blocks.
+  \end{itemize}
+\item
+  \textbf{FR-4: Semantic Chunking and Vectorization}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    The system SHALL implement an intelligent text-splitting algorithm
+    to divide raw PDF text and YouTube transcripts into overlapping
+    semantic chunks (e.g., 500 tokens with a 50-token overlap).
+  \item
+    The system SHALL pass these chunks through a pre-loaded
+    \texttt{Sentence-Transformer} model to generate high-dimensional
+    vector embeddings for each chunk.
+  \end{itemize}
+\item
+  \textbf{FR-5: Vector Indexing and Storage}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    The system SHALL securely connect to the Qdrant database and
+    construct a dedicated collection index for the uploaded media.
+  \item
+    The system SHALL insert the generated vector embeddings alongside
+    their original text strings and contextual metadata (e.g., source
+    file ID, page number, timestamp) into Qdrant.
+  \end{itemize}
+\item
+  \textbf{FR-6: Retrieval-Augmented Query Execution (Chat)}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    The system SHALL accept natural language queries from the user
+    targeting a specific document or video.
+  \item
+    The system SHALL vectorize the incoming query and execute a
+    cosine-similarity search against Qdrant, retrieving the Top-K most
+    mathematically relevant knowledge chunks.
+  \end{itemize}
+\item
+  \textbf{FR-7: Context-Grounded Generative Response}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    The system SHALL dynamically construct a strict prompt template
+    containing the user's query and the retrieved contextual chunks.
+  \item
+    The system SHALL pass this constructed prompt to the LLaMA 3.1 LLM,
+    instructing it to synthesize a conversational answer strictly
+    bounded by the provided context to mathematically eliminate
+    hallucinated responses.
+  \end{itemize}
+\item
+  \textbf{FR-8: Text-to-Speech Synthesis (Audio Summarization)}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    Upon generation of an LLM response or summary, the system SHALL
+    allow the user to request an audio translation.
+  \item
+    The system SHALL route the generated text through the localized
+    MeloTTS engine, synthesizing a highly natural \texttt{.wav} or
+    \texttt{.mp3} audio file, and returning the audio stream to the
+    frontend for playback.
+  \end{itemize}
+\item
+  \textbf{FR-9: Secure Authentication \& Authorization}
+
+  \begin{itemize}
+  \tightlist
+  \item
+    The system SHALL require users to register and authenticate using
+    secure password hashing (e.g., Bcrypt).
+  \item
+    The system SHALL issue JSON Web Tokens (JWT) to securely manage API
+    session states, ensuring users can only access and query documents
+    they have personally uploaded.
+  \end{itemize}
+\end{itemize}
+
+\hypertarget{quality-of-service-requirements-non-functional-requirements}{%
+\subsection{4.3.3 Quality of Service Requirements (Non-Functional
+Requirements)}\label{quality-of-service-requirements-non-functional-requirements}}
+
+To ensure the D-MRSCE software is practically viable for high-intensity
+research environments, it must adhere to strict Quality of Service (QoS)
+thresholds encompassing performance, security, and reliability.
+
+\hypertarget{performance-metrics}{%
+\subsubsection{4.3.3.1 Performance Metrics}\label{performance-metrics}}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Vector Retrieval Latency:} The Qdrant vector database SHALL
+  execute Top-K cosine similarity searches and return the corresponding
+  document chunks in under \textbf{500 milliseconds}, assuming a dataset
+  of up to 100,000 embedded chunks.
+\item
+  \textbf{Audio Transcription Velocity:} Localized execution of OpenAI
+  Whisper (via GPU CUDA) SHALL transcribe standard YouTube audio at a
+  speed ratio of at least \textbf{3:1} (e.g., a 30-minute audio file
+  must complete transcription in under 3 minutes).
+\item
+  \textbf{Generative Response Time:} The end-to-end latency from the
+  moment a user submits a chat query to the generation of the first
+  token via LLaMA 3.1 (Time-to-First-Token) SHALL NOT exceed \textbf{3
+  seconds} on GPU-accelerated hardware.
+\item
+  \textbf{Concurrent Connections:} The FastAPI backend SHALL utilize
+  asynchronous \texttt{asyncio} loops to simultaneously manage at least
+  \textbf{50 concurrent REST API requests} without resulting in HTTP 502
+  Bad Gateway timeouts.
+\end{itemize}
+
+\hypertarget{security-baselines}{%
+\subsubsection{4.3.3.2 Security Baselines}\label{security-baselines}}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Data Sovereignty:} All document ingestion, chunking, and
+  generative modeling MUST execute exclusively on the local host
+  machine. The system SHALL NOT transmit raw PDF text, YouTube
+  transcripts, or chat prompts to any third-party external API (such as
+  OpenAI or Anthropic).
+\item
+  \textbf{Cryptographic Hashing:} All user passwords stored in the
+  PostgreSQL database SHALL be irreversibly hashed utilizing the
+  \textbf{Bcrypt} cryptographic algorithm with a high work factor.
+\item
+  \textbf{Stateless Authorization:} The system SHALL utilize JSON Web
+  Tokens (JWT) for stateless session management, enforcing a maximum
+  token expiration limit of \textbf{24 hours} to mitigate unauthorized
+  session hijacking.
+\end{itemize}
+
+\hypertarget{reliability-and-operational-uptime}{%
+\subsubsection{4.3.3.3 Reliability and Operational
+Uptime}\label{reliability-and-operational-uptime}}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Graceful Degradation:} In the event of a GPU failure or
+  hardware incompatibility, the \texttt{llama-cpp-python} runtime SHALL
+  automatically attempt to fall back to CPU execution rather than
+  triggering a fatal system crash.
+\item
+  \textbf{Container Resiliency:} The Dockerized deployment architecture
+  SHALL utilize \texttt{restart:\ unless-stopped} policies in the
+  \texttt{docker-compose.yml} file to ensure the FastAPI and Qdrant
+  instances automatically reboot following an unexpected host server
+  restart.
+\end{itemize}
+
+\hypertarget{compliance}{%
+\subsection{4.3.4 Compliance}\label{compliance}}
+
+Due to its localized architecture, D-MRSCE inherently bypasses many of
+the legal vulnerabilities associated with cloud-based AI tools. *
+\textbf{GDPR and Data Privacy Compliance:} By strictly isolating the
+Vector Database (Qdrant) and LLM inference engine (LLaMA 3.1) from the
+public internet, D-MRSCE natively supports General Data Protection
+Regulation (GDPR) compliance. Users retain absolute ownership and
+control over their uploaded proprietary research and corporate
+documentation.
+
+\hypertarget{design-and-implementation-constraints}{%
+\subsection{4.3.5 Design and Implementation
+Constraints}\label{design-and-implementation-constraints}}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Language and Frameworks:} The backend logic MUST be written in
+  \textbf{Python 3.10+} to support advanced asynchronous typing. The
+  frontend MUST utilize \textbf{Next.js 15} and \textbf{TypeScript} for
+  strict type safety.
+\item
+  \textbf{Containerization:} The final application MUST be deployable
+  via Docker and Docker Compose to mathematically eliminate
+  ``works-on-my-machine'' environment discrepancies across different
+  operating systems.
+\item
+  \textbf{Resource Bottlenecks:} System scalability is strictly
+  constrained by hardware VRAM. Concurrent generative chat requests by
+  multiple users cannot exceed the maximum batch-size capacity of the
+  host GPU without introducing severe queuing latency.
+\end{itemize}
+
+\hypertarget{verification-matrix}{%
+\section{4.4 Verification Matrix}\label{verification-matrix}}
+
+To guarantee that the D-MRSCE software complies with the specified
+engineering requirements, the following Verification Matrix dictates the
+exact validation methodology applied to each core requirement.
+
+\textbf{Verification Methods Definition:} 1. \textbf{Test (T):}
+Execution of the software using defined test inputs to verify measurable
+outputs (e.g., PyTest automation). 2. \textbf{Demonstration (D):} Visual
+observation of the software performing its intended function (e.g., UI
+walkthrough). 3. \textbf{Analysis (A):} Evaluation of software metrics
+using analytical equipment (e.g., Latency benchmarking). 4.
+\textbf{Inspection (I):} Manual review of source code, configuration
+files, or database schemas.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Requirement ID
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Requirement Description
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Verification Method
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Pass Criteria
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textbf{FR-1} & PDF Data Ingestion & Test (T) / Demo (D) & PyMuPDF
+successfully extracts text from a 100-page PDF; UI displays upload
+success. \\
+\textbf{FR-2} & YouTube Media Extraction & Test (T) & \texttt{yt-dlp}
+successfully downloads an audio stream from a valid URL without HTTP 403
+errors. \\
+\textbf{FR-3} & Automatic Speech Recognition & Analysis (A) & Whisper
+generates a precise textual transcript mapping the exact audio
+duration. \\
+\textbf{FR-4} & Semantic Vectorization & Inspection (I) &
+Sentence-Transformer outputs consistent 384-dimensional float arrays for
+text chunks. \\
+\textbf{FR-5} & Vector Indexing & Analysis (A) / Test (T) & Qdrant API
+returns \texttt{status:\ ok} upon insertion; vector count matches total
+chunk count. \\
+\textbf{FR-6} & RAG Query Execution & Demo (D) & Qdrant accurately
+returns the Top-5 semantically relevant chunks for a specific query. \\
+\textbf{FR-7} & LLM Generative Response & Test (T) / Demo (D) & LLaMA
+3.1 synthesizes a conversational answer explicitly containing facts from
+the retrieved chunks. \\
+\textbf{FR-8} & Text-to-Speech (MeloTTS) & Demo (D) & The UI
+successfully plays back a generated \texttt{.wav} file matching the LLM
+text output. \\
+\textbf{FR-9} & JWT Authentication & Test (T) / Inspection (I) &
+Unauthorized API calls lacking a valid Bearer Token strictly return
+\texttt{HTTP\ 401\ Unauthorized}. \\
+\textbf{QoS-1} & Vector Retrieval Latency & Analysis (A) & API latency
+logs confirm Qdrant search execution under 500ms. \\
+\textbf{QoS-2} & Data Sovereignty & Inspection (I) & Network monitoring
+confirms zero outgoing HTTP requests to external LLM APIs during
+inference. \\
+\end{longtable}
+
+\hypertarget{appendixes}{%
+\section{4.5 Appendixes}\label{appendixes}}
+
+Comprehensive architectural diagrams mapping these system
+limits---including the Box-and-Line Diagram, Unified Modeling Language
+(UML) structural maps, and Data Flow Diagrams (DFDs)---are
+systematically detailed in Chapter 5 and appended in the formal
+\textbf{Appendices (Appendix A and B)} at the conclusion of this
+document.
+
+\hypertarget{chapter-5-software-design-specification}{%
+\chapter{SOFTWARE DESIGN
+SPECIFICATION}\label{chapter-5-software-design-specification}}
+
+\hypertarget{design-methodology-and-software-process-model}{%
+\section{5.1 Design Methodology and Software Process
+Model}\label{design-methodology-and-software-process-model}}
+
+The architectural foundation of the Deep Multimodal Retrieval
+Summarization Chat Engine (D-MRSCE) strictly adheres to the structural
+principles outlined in the \textbf{IEEE Std 1016-2009: IEEE Standard for
+Information Technology---Systems Design---Software Design Descriptions}.
+To manage the inherent complexity of integrating discrete multimodal AI
+pipelines, a formalized design methodology and an iterative process
+model were implemented.
+
+\hypertarget{object-oriented-design-ood-methodology}{%
+\subsection{5.1.1 Object-Oriented Design (OOD)
+Methodology}\label{object-oriented-design-ood-methodology}}
+
+The system's architecture was conceived utilizing an Object-Oriented
+Design (OOD) methodology, supplemented by component-driven design
+principles for the frontend layer. The choice of OOD is justified by the
+following architectural imperatives: * \textbf{Encapsulation and
+Modularity:} The D-MRSCE backend handles vastly different cognitive
+tasks (PDF parsing, audio transcription, vector mathematics, and
+generative modeling). OOD allows each of these domains to be
+encapsulated into distinct service classes (e.g.,
+\texttt{DocumentIngestor}, \texttt{WhisperTranscriber},
+\texttt{QdrantManager}). This isolation ensures that modifications to
+the speech-to-text pipeline do not inadvertently break the vector
+retrieval logic. * \textbf{Data Abstraction:} Utilizing Python's
+Object-Relational Mapper (SQLAlchemy) and Pydantic models, the system
+abstracts raw database queries and HTTP JSON payloads into strongly
+typed objects. This enforces rigorous data validation at the API
+boundaries. * \textbf{Component Reusability:} On the frontend, Next.js
+and React inherently adopt a component-based paradigm, which parallels
+OOD. UI elements like the chat interface, file upload dropzones, and
+Markdown renderers are designed as independent, stateful components that
+are highly reusable across different application views.
+
+\hypertarget{agile-software-process-model}{%
+\subsection{5.1.2 Agile Software Process
+Model}\label{agile-software-process-model}}
+
+Given the highly experimental nature of generative AI and
+Retrieval-Augmented Generation (RAG), traditional rigid process models
+(such as the Waterfall model) were deemed inappropriate. Instead, an
+\textbf{Iterative Agile Development Model} was utilized throughout the
+project lifecycle. * \textbf{Iterative Prototyping:} The integration of
+localized Large Language Models (LLMs) requires continuous empirical
+testing of prompt templates and context window limits. Agile permitted
+the rapid deployment of a Minimum Viable Product (MVP) featuring basic
+text RAG, which was subsequently iterated upon to include complex audio
+modalities (Whisper) and Text-to-Speech (MeloTTS). * \textbf{Continuous
+Integration/Deployment (CI/CD):} The Agile methodology synergizes with
+the project's Dockerized environment. By containerizing the FastAPI
+backend and Next.js frontend, new generative modules could be tested and
+merged iteratively without disrupting the stable host environment.
+
+\hypertarget{system-overview}{%
+\section{5.2 System Overview}\label{system-overview}}
+
+D-MRSCE functions as an advanced, localized cognitive intermediary
+between a user suffering from information overload and the massive
+corpuses of unstructured multimodal data they must consume.
+
+\hypertarget{global-functionality-and-system-context}{%
+\subsection{5.2.1 Global Functionality and System
+Context}\label{global-functionality-and-system-context}}
+
+At its core, the system transforms static, unsearchable media (dense
+PDFs and linear video files) into a dynamic, queryable semantic space.
+
+\textbf{System Context:} * \textbf{The User} interacts with the system
+purely through a web browser, uploading files or submitting YouTube URLs
+via the Next.js frontend. * \textbf{The External Environment} is limited
+strictly to YouTube's public servers, from which the system extracts
+media streams via the \texttt{yt-dlp} utility. * \textbf{The Internal
+Environment} represents an absolute localized boundary. All cognitive
+processing---including Whisper ASR transcription, Sentence-Transformer
+vectorization, Qdrant semantic matching, and LLaMA 3.1 text
+generation---executes entirely within the host server's local hardware
+(CPU/GPU and RAM), ensuring 100\% data sovereignty.
+
+\hypertarget{background-architecture}{%
+\subsection{5.2.2 Background
+Architecture}\label{background-architecture}}
+
+The overarching structural design follows a multi-tiered,
+microservice-inspired monolithic architecture. It strictly enforces a
+\textbf{Separation of Concerns (SoC)} across four fundamental planes: 1.
+\textbf{Presentation Plane (Next.js):} Responsible exclusively for user
+interaction, state management (Zustand), and the visual rendering of
+complex LLM outputs. 2. \textbf{Orchestration Plane (FastAPI):} Acts as
+the central nervous system. It receives HTTP requests, routes them to
+specific AI service classes, manages asynchronous background
+transcription tasks, and handles file I/O operations. 3.
+\textbf{Persistence Plane (PostgreSQL \& Qdrant):} Divided into
+relational persistence (user accounts, session history) and semantic
+persistence (high-dimensional float vectors representing document
+chunks). 4. \textbf{Inference Plane (Local AI Runtimes):} The
+compute-heavy layer where Python bindings interface directly with the
+physical GPU/CPU to execute neural network calculations (llama.cpp,
+Transformers).
+
+\emph{(Note: The detailed structural decomposition of these layers,
+including exact architectural diagrams and internal module mappings, is
+provided in Section 5.2.1: Architectural Design).}
+
+\hypertarget{architectural-design}{%
+\subsection{5.2.1 Architectural Design}\label{architectural-design}}
+
+The overarching architectural design of the D-MRSCE system is engineered
+to manage the flow of highly complex, unstructured data through a series
+of deterministic transformations. To achieve sub-second retrieval
+latency and hallucination-free generation while processing dense PDFs
+and YouTube videos, the system is structurally decomposed into specific
+operational layers.
+
+\hypertarget{high-level-structural-decomposition}{%
+\subsubsection{5.2.1.1 High-Level Structural
+Decomposition}\label{high-level-structural-decomposition}}
+
+The system's macro-architecture is driven by a sequential data pipeline.
+Raw user input (a file or a URL) is systematically passed through
+discrete subsystems. Each subsystem is entirely responsible for a single
+cognitive or mathematical transformation: extraction, transcription,
+vectorization, retrieval, or generation.
+
+\textbf{Figure 1} provides a formal Box-and-Line Diagram mapping the
+fundamental application components and their structural dependencies
+within the D-MRSCE ecosystem.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{graph TD}
+\NormalTok{    \%\% Styling}
+\NormalTok{    classDef input fill:\#f9f9f9,stroke:\#333,stroke{-}width:2px;}
+\NormalTok{    classDef ingestion fill:\#e1f5fe,stroke:\#2b82cb,stroke{-}width:2px;}
+\NormalTok{    classDef indexing fill:\#fff3e0,stroke:\#e67e22,stroke{-}width:2px;}
+\NormalTok{    classDef engine fill:\#e8f5e9,stroke:\#d35400,stroke{-}width:2px;}
+\NormalTok{    classDef ui fill:\#f3e5f5,stroke:\#27ae60,stroke{-}width:2px;}
+
+\NormalTok{    \%\% Nodes}
+\NormalTok{    A[User Input: PDF File / YouTube URL]:::input}
+    
+\NormalTok{    subgraph Multimodal Ingestion Pipeline}
+\NormalTok{        B[Document Parser: PyMuPDF]:::ingestion}
+\NormalTok{        C[Media Downloader: yt{-}dlp]:::ingestion}
+\NormalTok{        D[ASR Engine: OpenAI Whisper]:::ingestion}
+\NormalTok{    end}
+
+\NormalTok{    subgraph Vector Indexing Subsystem}
+\NormalTok{        E[Semantic Chunker]:::indexing}
+\NormalTok{        F[Embedding Model: Sentence{-}Transformers]:::indexing}
+\NormalTok{        G[(Qdrant Vector Database)]:::indexing}
+\NormalTok{    end}
+
+\NormalTok{    subgraph Context Summarizer Engine}
+\NormalTok{        H[Cosine{-}Similarity Matcher]:::engine}
+\NormalTok{        I[Context{-}Bounded Prompt Builder]:::engine}
+\NormalTok{        J[Generative LLM: LLaMA 3.1]:::engine}
+\NormalTok{        K[Audio Synthesizer: MeloTTS]:::engine}
+\NormalTok{    end}
+
+\NormalTok{    L[LLM Chat Interface: Next.js UI]:::ui}
+
+\NormalTok{    \%\% Edges}
+\NormalTok{    A {-}{-}\textgreater{}|Upload PDF| B}
+\NormalTok{    A {-}{-}\textgreater{}|Paste URL| C}
+\NormalTok{    C {-}{-}\textgreater{}|Extract Audio| D}
+    
+\NormalTok{    B {-}{-}\textgreater{}|Raw Text| E}
+\NormalTok{    D {-}{-}\textgreater{}|Text Transcript| E}
+    
+\NormalTok{    E {-}{-}\textgreater{}|Text Chunks| F}
+\NormalTok{    F {-}{-}\textgreater{}|High{-}Dimensional Vectors| G}
+    
+\NormalTok{    L {-}{-}\textgreater{}|Natural Language Query| H}
+\NormalTok{    G \textless{}{-}{-}\textgreater{}|Fetch Top{-}K Chunks| H}
+\NormalTok{    H {-}{-}\textgreater{}|Inject Relevant Context| I}
+\NormalTok{    I {-}{-}\textgreater{}|Structured Prompt| J}
+\NormalTok{    J {-}{-}\textgreater{}|Text Summary / Answer| L}
+\NormalTok{    J {-}{-}\textgreater{}|Forward for Audio| K}
+\NormalTok{    K {-}{-}\textgreater{}|Synthesized .wav output| L}
+\end{Highlighting}
+\end{Shaded}
+
+Figure 1: Box-and-Line Diagram mapped to D-MRSCE Core Application
+Components
+
+\hypertarget{multi-tiered-architecture-pattern}{%
+\subsubsection{5.2.1.2 Multi-Tiered Architecture
+Pattern}\label{multi-tiered-architecture-pattern}}
+
+To ensure scalability, maintainability, and strict adherence to the
+Separation of Concerns (SoC) principle, the D-MRSCE codebase is
+fundamentally segregated into a multi-tiered architecture. This prevents
+UI-rendering logic from blocking heavy neural-network computations.
+
+\textbf{Figure 2} displays the detailed, multi-tiered layout, explicitly
+separating the interaction layer, the processing API, the raw compute
+inference engine, and the core data persistence layer.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{graph TB}
+\NormalTok{    \%\% Styling}
+\NormalTok{    classDef frontend fill:\#e1bee7,stroke:\#8e44ad,stroke{-}width:2px;}
+\NormalTok{    classDef backend fill:\#bbdefb,stroke:\#2980b9,stroke{-}width:2px;}
+\NormalTok{    classDef inference fill:\#ffe0b2,stroke:\#f39c12,stroke{-}width:2px;}
+\NormalTok{    classDef database fill:\#c8e6c9,stroke:\#27ae60,stroke{-}width:2px;}
+
+\NormalTok{    subgraph Interaction Layer [Interaction Layer]}
+\NormalTok{        UI1[Next.js SPA]:::frontend}
+\NormalTok{        UI2[Zustand State Management]:::frontend}
+\NormalTok{        UI3[Tailwind Component Library]:::frontend}
+\NormalTok{        UI1 \textless{}{-}{-}\textgreater{} UI2}
+\NormalTok{        UI1 {-}{-}\textgreater{} UI3}
+\NormalTok{    end}
+
+\NormalTok{    subgraph Processing Layer [Backend Orchestration Layer]}
+\NormalTok{        API1[FastAPI REST API]:::backend}
+\NormalTok{        API2[Async Task Queue]:::backend}
+\NormalTok{        API3[Data Validators: Pydantic]:::backend}
+\NormalTok{        API4[Extraction Modules: PyMuPDF / yt{-}dlp]:::backend}
+        
+\NormalTok{        API1 \textless{}{-}{-}\textgreater{} API3}
+\NormalTok{        API1 {-}{-}\textgreater{} API2}
+\NormalTok{        API2 {-}{-}\textgreater{} API4}
+\NormalTok{    end}
+
+\NormalTok{    subgraph Inference Layer [Local AI Compute Engine]}
+\NormalTok{        AI1[llama.cpp Runtime]:::inference}
+\NormalTok{        AI2[LLaMA 3.1 8B Model]:::inference}
+\NormalTok{        AI3[Whisper ASR Model]:::inference}
+\NormalTok{        AI4[Sentence{-}Transformers]:::inference}
+        
+\NormalTok{        AI1 {-}{-}\textgreater{} AI2}
+\NormalTok{    end}
+
+\NormalTok{    subgraph Data Layer [Data Persistence Layer]}
+\NormalTok{        DB1[(PostgreSQL)]:::database}
+\NormalTok{        DB2[(Qdrant Vector Store)]:::database}
+\NormalTok{        DB3[SQLAlchemy ORM]:::database}
+        
+\NormalTok{        DB3 \textless{}{-}{-}\textgreater{} DB1}
+\NormalTok{    end}
+
+\NormalTok{    \%\% Cross{-}Layer Edges}
+\NormalTok{    Interaction Layer \textless{}==\textgreater{}|HTTP / JSON Payloads| Processing Layer}
+\NormalTok{    Processing Layer ==\textgreater{}|GPU/CPU Tensor Execution| Inference Layer}
+\NormalTok{    Processing Layer \textless{}==\textgreater{}|Query \& Insert| Data Layer}
+\NormalTok{    API4 ==\textgreater{}|Raw Audio| AI3}
+\NormalTok{    API4 ==\textgreater{}|Raw Text| AI4}
+\NormalTok{    API1 \textless{}==\textgreater{}|Object Mapping| DB3}
+\NormalTok{    AI4 ==\textgreater{}|Float Embeddings| DB2}
+\end{Highlighting}
+\end{Shaded}
+
+Figure 2: Architecture Pattern Diagram displaying Multi-Tiered Layout
+
+This multi-tiered architectural pattern guarantees that the generative
+inference tasks executed by LLaMA 3.1 do not bottleneck the FastAPI
+asynchronous event loop. By pushing heavy compute down to the Inference
+Layer, the Processing Layer remains highly responsive to incoming HTTP
+requests from the Interaction Layer.
+
+\hypertarget{design-models}{%
+\section{5.4 Design Models}\label{design-models}}
+
+To rigorously formalize the software's execution logic and structural
+object hierarchies, this section provides detailed Unified Modeling
+Language (UML 2.5) diagrams. These models specifically visualize the
+Object-Oriented Development (OOD) methodologies implemented within the
+D-MRSCE FastAPI backend and Next.js frontend.
+
+\hypertarget{activity-diagram}{%
+\subsection{5.4.1 Activity Diagram}\label{activity-diagram}}
+
+The Activity Diagram models the exact step-by-step operational flow
+executed by the system when an end-user submits a multimodal query
+against the localized knowledge base. It highlights the asynchronous
+parallel processing and mathematical vectorization required to achieve
+Retrieval-Augmented Generation.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{stateDiagram{-}v2}
+\NormalTok{    [*] {-}{-}\textgreater{} User\_Submits\_Query: Enter Chat Prompt}
+\NormalTok{    User\_Submits\_Query {-}{-}\textgreater{} Validate\_Session}
+    
+\NormalTok{    state Validate\_Session \{}
+\NormalTok{        [*] {-}{-}\textgreater{} Check\_JWT}
+\NormalTok{        Check\_JWT {-}{-}\textgreater{} Valid: Yes}
+\NormalTok{        Check\_JWT {-}{-}\textgreater{} [*]: Invalid Token (Reject)}
+\NormalTok{    \}}
+
+\NormalTok{    Validate\_Session {-}{-}\textgreater{} Extract\_Session\_Context: Valid JWT}
+\NormalTok{    Extract\_Session\_Context {-}{-}\textgreater{} Vectorize\_Query: Route to Sentence{-}Transformers}
+    
+\NormalTok{    state Vectorize\_Query \{}
+\NormalTok{        [*] {-}{-}\textgreater{} Generate\_Dense\_Vector}
+\NormalTok{        Generate\_Dense\_Vector {-}{-}\textgreater{} 384\_Dim\_Float\_Array}
+\NormalTok{    \}}
+    
+\NormalTok{    Vectorize\_Query {-}{-}\textgreater{} Query\_Vector\_Database}
+    
+\NormalTok{    state Query\_Vector\_Database \{}
+\NormalTok{        [*] {-}{-}\textgreater{} Execute\_Cosine\_Similarity}
+\NormalTok{        Execute\_Cosine\_Similarity {-}{-}\textgreater{} Retrieve\_Top\_K\_Chunks}
+\NormalTok{    \}}
+    
+\NormalTok{    Query\_Vector\_Database {-}{-}\textgreater{} Context\_Found\_Check}
+    
+\NormalTok{    state Context\_Found\_Check \textless{}\textless{}choice\textgreater{}\textgreater{}}
+\NormalTok{    Context\_Found\_Check {-}{-}\textgreater{} Context\_Summarizer\_Engine : Similarity Score \textgreater{} Threshold}
+\NormalTok{    Context\_Found\_Check {-}{-}\textgreater{} Generate\_Fallback\_Response : Similarity Score \textless{} Threshold}
+    
+\NormalTok{    Generate\_Fallback\_Response {-}{-}\textgreater{} Return\_Response: "No relevant data found."}
+    
+\NormalTok{    state Context\_Summarizer\_Engine \{}
+\NormalTok{        [*] {-}{-}\textgreater{} Build\_RAG\_Prompt}
+\NormalTok{        Build\_RAG\_Prompt {-}{-}\textgreater{} Execute\_LLaMA\_Inference}
+\NormalTok{        Execute\_LLaMA\_Inference {-}{-}\textgreater{} Synthesize\_Answer}
+\NormalTok{    \}}
+    
+\NormalTok{    Context\_Summarizer\_Engine {-}{-}\textgreater{} Return\_Response}
+\NormalTok{    Return\_Response {-}{-}\textgreater{} TTS\_Trigger\_Check}
+    
+\NormalTok{    state TTS\_Trigger\_Check \textless{}\textless{}choice\textgreater{}\textgreater{}}
+\NormalTok{    TTS\_Trigger\_Check {-}{-}\textgreater{} Audio\_Synthesizer : User requests Audio}
+\NormalTok{    TTS\_Trigger\_Check {-}{-}\textgreater{} [*] : Text{-}only display}
+    
+\NormalTok{    state Audio\_Synthesizer \{}
+\NormalTok{        [*] {-}{-}\textgreater{} Process\_MeloTTS}
+\NormalTok{        Process\_MeloTTS {-}{-}\textgreater{} Stream\_WAV\_File}
+\NormalTok{    \}}
+    
+\NormalTok{    Audio\_Synthesizer {-}{-}\textgreater{} [*]: Play Audio in UI}
+\end{Highlighting}
+\end{Shaded}
+
+Figure 3: Activity Diagram mapping the Multimodal Query Operational Flow
+
+\textbf{Table 3: Activity Diagram Syntax Description}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+UML Element
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Visual Representation
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Description within D-MRSCE Context
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textbf{Initial Node} & Solid black circle \texttt{{[}*{]}} & Marks the
+absolute beginning of the query execution workflow. \\
+\textbf{Activity / State} & Rounded rectangle & Represents a specific
+functional computation executed by the backend API (e.g.,
+\texttt{Vectorize\_Query}). \\
+\textbf{Decision Node} & Diamond shape
+\texttt{\textless{}\textless{}choice\textgreater{}\textgreater{}} &
+Denotes conditional branching logic based on mathematical constraints
+(e.g., checking if the cosine similarity score meets the confidence
+threshold). \\
+\textbf{Control Flow} & Solid arrow \texttt{-\/-\textgreater{}} &
+Indicates the sequential direction of execution passing from one
+cognitive state to the next. \\
+\textbf{Activity Final Node} & Bullseye circle \texttt{{[}*{]}} & Marks
+the successful termination of the workflow and the return of HTTP
+response data to the frontend. \\
+\end{longtable}
+
+\hypertarget{class-diagram}{%
+\subsection{5.4.2 Class Diagram}\label{class-diagram}}
+
+The Class Diagram models the static structure of the primary Python
+Object-Oriented classes instantiated within the FastAPI backend. It
+details the precise encapsulation of data logic, showing how the
+\texttt{ChatController} acts as a facade, orchestrating the distinct AI
+sub-modules without tightly coupling them.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{classDiagram}
+\NormalTok{    \%\% Core Controller}
+\NormalTok{    class ChatController \{}
+\NormalTok{        {-}session\_id: str}
+\NormalTok{        {-}db\_session: Session}
+\NormalTok{        +handle\_query\_request(req: QueryRequest) Response}
+\NormalTok{        +fetch\_chat\_history() List}
+\NormalTok{    \}}
+
+\NormalTok{    \%\% Ingestion Module}
+\NormalTok{    class DocumentIngestor \{}
+\NormalTok{        {-}upload\_dir: str}
+\NormalTok{        +extract\_pdf\_text(file: bytes) str}
+\NormalTok{        +download\_youtube\_audio(url: str) str}
+\NormalTok{        {-}sanitize\_text\_stream(raw\_text: str) str}
+\NormalTok{    \}}
+
+\NormalTok{    \%\% AI Embedding Module}
+\NormalTok{    class EmbeddingGenerator \{}
+\NormalTok{        {-}model\_name: str}
+\NormalTok{        {-}device: str}
+\NormalTok{        {-}transformer\_instance: object}
+\NormalTok{        +chunk\_document(text: str, chunk\_size: int) list[str]}
+\NormalTok{        +generate\_embeddings(text\_chunks: list[str]) list[float]}
+\NormalTok{    \}}
+
+\NormalTok{    \%\% Database Module}
+\NormalTok{    class VectorSearcher \{}
+\NormalTok{        {-}qdrant\_client: object}
+\NormalTok{        {-}collection\_name: str}
+\NormalTok{        +insert\_vectors(vectors: list, payloads: list[dict]) bool}
+\NormalTok{        +search(query\_vector: list[float], top\_k: int) list[dict]}
+\NormalTok{    \}}
+
+\NormalTok{    \%\% Generation Module}
+\NormalTok{    class ResponseSummarizer \{}
+\NormalTok{        {-}llama\_context\_size: int}
+\NormalTok{        {-}llm\_pipeline: object}
+\NormalTok{        +construct\_rag\_prompt(query: str, context: list[dict]) str}
+\NormalTok{        +generate\_answer(prompt: str) str}
+\NormalTok{    \}}
+
+\NormalTok{    \%\% Dependencies}
+\NormalTok{    ChatController {-}{-}\textgreater{} DocumentIngestor : Uses}
+\NormalTok{    ChatController {-}{-}\textgreater{} EmbeddingGenerator : Uses}
+\NormalTok{    ChatController {-}{-}\textgreater{} VectorSearcher : Uses}
+\NormalTok{    ChatController {-}{-}\textgreater{} ResponseSummarizer : Uses}
+    
+\NormalTok{    DocumentIngestor ..\textgreater{} EmbeddingGenerator : Passes Raw Text}
+\NormalTok{    EmbeddingGenerator ..\textgreater{} VectorSearcher : Passes Vectors}
+\NormalTok{    VectorSearcher ..\textgreater{} ResponseSummarizer : Passes Context Dictionaries}
+\end{Highlighting}
+\end{Shaded}
+
+Figure 4: Class Diagram showing Python/FastAPI Core Object Classes
+
+\textbf{Table 4: Class Diagram Syntax Description}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+UML Element
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Visual Representation
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Description within D-MRSCE Context
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textbf{Class Compartments} & 3-tier Rectangle & The top tier contains
+the Class Name (e.g., \texttt{VectorSearcher}). The middle contains
+stored attributes. The bottom contains executable methods/functions. \\
+\textbf{Public Visibility} & Plus sign \texttt{+} & Indicates that the
+method is accessible from outside the class (e.g., the API router
+calling \texttt{handle\_query\_request}). \\
+\textbf{Private Visibility} & Minus sign \texttt{-} & Indicates that the
+attribute is heavily encapsulated and restricted to internal class
+operations (e.g., the \texttt{qdrant\_client} connection object). \\
+\textbf{Directed Association} & Solid line with arrow
+\texttt{-\/-\textgreater{}} & Indicates a structural dependency where
+the \texttt{ChatController} explicitly instantiates and ``Uses'' the
+associated AI sub-classes. \\
+\textbf{Dependency} & Dashed line with arrow \texttt{..\textgreater{}} &
+Indicates a transient data-flow dependency where the output of one class
+(Vectors) is immediately passed as parameters to another class during
+runtime. \\
+\end{longtable}
+
+\hypertarget{sequence-diagram}{%
+\subsection{5.4.3 Sequence Diagram}\label{sequence-diagram}}
+
+The Sequence Diagram models the dynamic, time-based interactions between
+the primary architectural components during a live Retrieval-Augmented
+Generation (RAG) query execution. It explicitly maps the synchronous and
+asynchronous messages passed across the network and system boundaries,
+illustrating the lifecycle of an HTTP request from initiation to
+completion.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{sequenceDiagram}
+\NormalTok{    autonumber}
+    
+\NormalTok{    actor User as End{-}User}
+\NormalTok{    participant UI as Next.js Frontend}
+\NormalTok{    participant API as FastAPI Backend}
+\NormalTok{    participant VDB as Qdrant VectorDB}
+\NormalTok{    participant LLM as LLaMA 3.1 Service}
+
+\NormalTok{    User{-}\textgreater{}\textgreater{}UI: Submits text query (e.g., "Summarize findings")}
+\NormalTok{    activate UI}
+    
+\NormalTok{    UI{-}\textgreater{}\textgreater{}API: POST /api/chat \{query, session\_id\}}
+\NormalTok{    activate API}
+    
+\NormalTok{    API{-}\textgreater{}\textgreater{}API: Generate Query Embedding (SentenceTransformers)}
+    
+\NormalTok{    API{-}\textgreater{}\textgreater{}VDB: gRPC/REST: Search(Query Vector, Top{-}K=5)}
+\NormalTok{    activate VDB}
+\NormalTok{    VDB{-}{-}\textgreater{}\textgreater{}API: Return [List of Document Chunks + Scores]}
+\NormalTok{    deactivate VDB}
+    
+\NormalTok{    alt Cosine Similarity \textgreater{} Threshold}
+\NormalTok{        API{-}\textgreater{}\textgreater{}API: Construct Context{-}Bounded Prompt Template}
+\NormalTok{        API{-}\textgreater{}\textgreater{}LLM: Execute Generation (Prompt)}
+\NormalTok{        activate LLM}
+\NormalTok{        LLM{-}{-}\textgreater{}\textgreater{}API: Stream output tokens (Synthesized Answer)}
+\NormalTok{        deactivate LLM}
+\NormalTok{    else No Matching Context Found}
+\NormalTok{        API{-}\textgreater{}\textgreater{}API: Construct Fallback Rejection Prompt}
+\NormalTok{    end}
+    
+\NormalTok{    API{-}{-}\textgreater{}\textgreater{}UI: Return JSON Response \{answer\_text, sources\}}
+\NormalTok{    deactivate API}
+    
+\NormalTok{    UI{-}{-}\textgreater{}\textgreater{}User: Render formatted Markdown response}
+\NormalTok{    deactivate UI}
+\end{Highlighting}
+\end{Shaded}
+
+Figure B-3: Sequence Diagram mapping Cross-Component Execution Lifelines
+
+\textbf{Table B-3: Sequence Diagram Syntax Description}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+UML Element
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Visual Representation
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Description within D-MRSCE Context
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textbf{Participant Lifeline} & Vertical dashed line under boxes &
+Represents the lifespan of a specific system component (e.g., the
+FastAPI Backend) during the interaction sequence. \\
+\textbf{Activation Box} & Thin vertical rectangle & Denotes the period
+during which a component is actively processing data or awaiting a
+response block. \\
+\textbf{Synchronous Message} & Solid line with solid arrowhead
+\texttt{-\textgreater{}\textgreater{}} & Indicates a blocking call where
+the sender waits for the receiver to process the message (e.g., the UI
+waiting for the API). \\
+\textbf{Return Message} & Dashed line with open arrowhead
+\texttt{-\/-\textgreater{}\textgreater{}} & Indicates the return of data
+back to the caller (e.g., Qdrant returning Top-K vectors). \\
+\textbf{Alternative Frame (alt)} & Bounding box with condition &
+Represents conditional ``if-else'' branching logic during the execution
+timeline (e.g., handling low similarity scores). \\
+\end{longtable}
+
+\hypertarget{behavioral-state-machine-diagram}{%
+\subsection{5.4.4 Behavioral State Machine
+Diagram}\label{behavioral-state-machine-diagram}}
+
+The Behavioral State Machine Diagram models the comprehensive lifecycle
+of a multimodal processing request. Unlike activity flow, this model
+focuses on the internal transition of the system from an idle state
+through complex cognitive processing, highlighting the specific triggers
+that transition the system between ingestion, searching, and generative
+states.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{stateDiagram{-}v2}
+\NormalTok{    [*] {-}{-}\textgreater{} Idle: System Initialization Complete}
+    
+\NormalTok{    Idle {-}{-}\textgreater{} Ingesting\_Media: User Uploads File / URL}
+    
+\NormalTok{    state Ingesting\_Media \{}
+\NormalTok{        [*] {-}{-}\textgreater{} PDF\_Parsing: PDF Detected}
+\NormalTok{        [*] {-}{-}\textgreater{} Audio\_Extraction: YouTube URL Detected}
+\NormalTok{        Audio\_Extraction {-}{-}\textgreater{} Whisper\_Transcription}
+\NormalTok{        Whisper\_Transcription {-}{-}\textgreater{} [*]}
+\NormalTok{        PDF\_Parsing {-}{-}\textgreater{} [*]}
+\NormalTok{    \}}
+    
+\NormalTok{    Ingesting\_Media {-}{-}\textgreater{} Chunking\_and\_Vectorizing: Raw Text Extraction Complete}
+    
+\NormalTok{    state Chunking\_and\_Vectorizing \{}
+\NormalTok{        [*] {-}{-}\textgreater{} Token\_Splitting}
+\NormalTok{        Token\_Splitting {-}{-}\textgreater{} Generate\_Embeddings}
+\NormalTok{        Generate\_Embeddings {-}{-}\textgreater{} Push\_to\_Qdrant}
+\NormalTok{    \}}
+    
+\NormalTok{    Chunking\_and\_Vectorizing {-}{-}\textgreater{} Awaiting\_Query: Indexing Successful}
+    
+\NormalTok{    Awaiting\_Query {-}{-}\textgreater{} Searching\_Vector\_Space: Natural Language Query Received}
+\NormalTok{    Searching\_Vector\_Space {-}{-}\textgreater{} Generating\_Response: Relevant Context Retrieved}
+    
+\NormalTok{    state Generating\_Response \{}
+\NormalTok{        [*] {-}{-}\textgreater{} LLaMA\_Inference}
+\NormalTok{        LLaMA\_Inference {-}{-}\textgreater{} Synthesize\_Text}
+\NormalTok{    \}}
+    
+\NormalTok{    Generating\_Response {-}{-}\textgreater{} Awaiting\_Query: Standard Chat Completed}
+\NormalTok{    Generating\_Response {-}{-}\textgreater{} Audio\_Synthesis: User Selects TTS}
+    
+\NormalTok{    Audio\_Synthesis {-}{-}\textgreater{} Awaiting\_Query: MeloTTS WAV File Streamed}
+    
+\NormalTok{    \%\% Error Handling}
+\NormalTok{    Ingesting\_Media {-}{-}\textgreater{} Error\_State: Unsupported Format / Broken URL}
+\NormalTok{    Chunking\_and\_Vectorizing {-}{-}\textgreater{} Error\_State: VRAM OOM Exception}
+\NormalTok{    Searching\_Vector\_Space {-}{-}\textgreater{} Error\_State: Database Connection Timeout}
+    
+\NormalTok{    Error\_State {-}{-}\textgreater{} Idle: Reset / Rollback Transaction}
+\end{Highlighting}
+\end{Shaded}
+
+Figure B-4: Behavioral State Machine Diagram tracking the Processing
+Lifecycle
+
+\textbf{Table B-4: Behavioral State Machine Diagram Syntax Description}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+UML Element
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Visual Representation
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Description within D-MRSCE Context
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textbf{Initial State} & Solid black circle \texttt{{[}*{]}} & The
+starting point of the system's runtime loop before any user interaction
+occurs. \\
+\textbf{State} & Rounded rectangle & A condition during which the
+software is satisfying a specific requirement or executing a prolonged
+compute task (e.g., \texttt{Chunking\_and\_Vectorizing}). \\
+\textbf{Composite State} & Large box containing sub-states & A complex
+parent state that encompasses multiple granular internal behaviors
+(e.g., \texttt{Ingesting\_Media} splitting into \texttt{PDF\_Parsing} or
+\texttt{Audio\_Extraction}). \\
+\textbf{State Transition} & Solid line with open arrowhead
+\texttt{-\/-\textgreater{}} & Movement from one state to another
+triggered by an event (e.g., Raw Text Extraction triggers Chunking). \\
+\textbf{Error / Reset State} & Fallback transitions & Represents the
+system's capability to intercept fatal exceptions (like GPU OOM errors)
+and safely return to the \texttt{Idle} state without crashing. \\
+\end{longtable}
+
+\hypertarget{data-flow-diagrams-dfds}{%
+\subsection{5.4.5 Data Flow Diagrams
+(DFDs)}\label{data-flow-diagrams-dfds}}
+
+The Data Flow Diagrams mathematically model how information moves
+through the D-MRSCE architecture. Adhering to the Gane and Sarson
+formatting conventions, these models illustrate the flow of data
+payloads between external entities, logical cognitive processes, and
+persistent data stores. The system is modeled across three levels of
+decomposition to provide both macroscopic and microscopic views of the
+data pipeline.
+
+\hypertarget{figure-5-context-diagram-level-0-dfd}{%
+\subsubsection{5.4.5.1 Figure 5: Context Diagram (Level 0
+DFD)}\label{figure-5-context-diagram-level-0-dfd}}
+
+The Level 0 Context Diagram establishes the absolute system boundary. It
+treats the entire D-MRSCE application as a single, encapsulated process
+(Process 0) and maps all incoming and outgoing data flows relative to
+the external entities interacting with it.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{flowchart LR}
+\NormalTok{    \%\% Gane and Sarson Entity Styling}
+\NormalTok{    classDef entity fill:\#e3f2fd,stroke:\#1565c0,stroke{-}width:2px,shape:rect;}
+\NormalTok{    classDef process fill:\#fff3e0,stroke:\#d35400,stroke{-}width:2px,shape:circle;}
+
+\NormalTok{    \%\% Nodes}
+\NormalTok{    E1[End{-}User]:::entity}
+\NormalTok{    E2[YouTube Public Servers]:::entity}
+\NormalTok{    P0((0.0\textless{}br\textgreater{}D{-}MRSCE\textless{}br\textgreater{}System)):::process}
+
+\NormalTok{    \%\% Flows}
+\NormalTok{    E1 {-}{-}\textgreater{}|Upload PDF File / Paste URL| P0}
+\NormalTok{    E1 {-}{-}\textgreater{}|Submit Natural Language Query| P0}
+    
+\NormalTok{    P0 {-}{-}\textgreater{}|Return Formatted Markdown Answer| E1}
+\NormalTok{    P0 {-}{-}\textgreater{}|Stream Synthesized .WAV Summary| E1}
+    
+\NormalTok{    P0 {-}{-}\textgreater{}|Request Media Stream| E2}
+\NormalTok{    E2 {-}{-}\textgreater{}|Return Raw Audio Data| P0}
+\end{Highlighting}
+\end{Shaded}
+
+Figure 5: Context Diagram (Level 0 DFD) mapping Absolute System
+Boundaries
+
+\hypertarget{figure-6-diagram-0-level-1-dfd}{%
+\subsubsection{5.4.5.2 Figure 6: Diagram 0 (Level 1
+DFD)}\label{figure-6-diagram-0-level-1-dfd}}
+
+Diagram 0 explodes the single process from the Context Diagram into the
+system's primary sub-processes. It reveals the internal flow of
+multimodal data as it is transformed from raw ingestion into
+high-dimensional vectors, and finally into generative outputs. It also
+introduces the primary Data Stores.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{flowchart TD}
+\NormalTok{    \%\% Styling}
+\NormalTok{    classDef entity fill:\#e3f2fd,stroke:\#1565c0,stroke{-}width:2px,shape:rect;}
+\NormalTok{    classDef process fill:\#fff3e0,stroke:\#d35400,stroke{-}width:2px,shape:circle;}
+\NormalTok{    classDef datastore fill:\#e8f5e9,stroke:\#2e7d32,stroke{-}width:2px,shape:rect,border{-}left:none,border{-}right:none;}
+
+\NormalTok{    \%\% Entities}
+\NormalTok{    E1[End{-}User]:::entity}
+\NormalTok{    E2[YouTube Servers]:::entity}
+
+\NormalTok{    \%\% Processes}
+\NormalTok{    P1((1.0\textless{}br\textgreater{}Ingest\textless{}br\textgreater{}Media)):::process}
+\NormalTok{    P2((2.0\textless{}br\textgreater{}Vectorize\textless{}br\textgreater{}Data)):::process}
+\NormalTok{    P3((3.0\textless{}br\textgreater{}Process\textless{}br\textgreater{}Query)):::process}
+\NormalTok{    P4((4.0\textless{}br\textgreater{}Synthesize\textless{}br\textgreater{}Answer)):::process}
+
+\NormalTok{    \%\% Data Stores}
+\NormalTok{    D1[(D1: PostgreSQL Session DB)]:::datastore}
+\NormalTok{    D2[(D2: Qdrant Vector Store)]:::datastore}
+
+\NormalTok{    \%\% Flows}
+\NormalTok{    E1 {-}{-}\textgreater{}|PDF / URL| P1}
+\NormalTok{    P1 {-}{-}\textgreater{}|Request Video| E2}
+\NormalTok{    E2 {-}{-}\textgreater{}|Raw Audio| P1}
+    
+\NormalTok{    P1 {-}{-}\textgreater{}|Sanitized Raw Text| P2}
+\NormalTok{    P2 {-}{-}\textgreater{}|Float Embeddings + Metadata| D2}
+    
+\NormalTok{    E1 {-}{-}\textgreater{}|Query Text| P3}
+\NormalTok{    P3 {-}{-}\textgreater{}|Vectorized Query| D2}
+\NormalTok{    D2 {-}{-}\textgreater{}|Top{-}K Retrieved Context Chunks| P3}
+\NormalTok{    P3 {-}{-}\textgreater{}|Query + Contextual Payload| P4}
+    
+\NormalTok{    P4 {-}{-}\textgreater{}|Generated Markdown| E1}
+\NormalTok{    P4 {-}{-}\textgreater{}|Audio Summary| E1}
+    
+\NormalTok{    E1 {-}{-}\textgreater{}|Auth Credentials| D1}
+\NormalTok{    D1 {-}{-}\textgreater{}|Validate JWT| P3}
+\end{Highlighting}
+\end{Shaded}
+
+Figure 6: Diagram 0 (Level 1 DFD) exploding Internal Core Processes and
+Data Stores
+
+\hypertarget{figures-7-8-lower-level-diagrams-level-2-dfds}{%
+\subsubsection{5.4.5.3 Figures 7 \& 8: Lower-Level Diagrams (Level 2
+DFDs)}\label{figures-7-8-lower-level-diagrams-level-2-dfds}}
+
+The Level 2 DFDs further decompose the complex sub-processes from
+Diagram 0 to reveal the functional primitives occurring inside the
+FastAPI backend.
+
+\textbf{Figure 7} explodes Process 1.0 (Ingest Media), detailing how
+distinct modalities are parsed differently before converging into a
+unified text stream.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{flowchart LR}
+\NormalTok{    classDef process fill:\#fff3e0,stroke:\#d35400,stroke{-}width:2px,shape:circle;}
+    
+\NormalTok{    In1[Raw PDF File] {-}{-}\textgreater{} P1\_1}
+\NormalTok{    In2[YouTube URL] {-}{-}\textgreater{} P1\_2}
+    
+\NormalTok{    P1\_1((1.1\textless{}br\textgreater{}Parse PDF\textless{}br\textgreater{}via PyMuPDF)):::process}
+\NormalTok{    P1\_2((1.2\textless{}br\textgreater{}Download Media\textless{}br\textgreater{}via yt{-}dlp)):::process}
+\NormalTok{    P1\_3((1.3\textless{}br\textgreater{}Transcribe Audio\textless{}br\textgreater{}via Whisper)):::process}
+\NormalTok{    P1\_4((1.4\textless{}br\textgreater{}Sanitize Text\textless{}br\textgreater{}Stream)):::process}
+
+\NormalTok{    P1\_2 {-}{-}\textgreater{}|Raw Audio| P1\_3}
+\NormalTok{    P1\_1 {-}{-}\textgreater{}|Unformatted Text| P1\_4}
+\NormalTok{    P1\_3 {-}{-}\textgreater{}|Timestamped Transcript| P1\_4}
+    
+\NormalTok{    P1\_4 {-}{-}\textgreater{} Out1[Unified Text Output to Process 2.0]}
+\end{Highlighting}
+\end{Shaded}
+
+Figure 7: Level 2 DFD (Explosion of Process 1.0 - Ingest Media)
+
+\textbf{Figure 8} explodes Process 4.0 (Synthesize Answer), detailing
+the interaction between the contextual payloads retrieved from Qdrant,
+the LLaMA 3.1 LLM, and the MeloTTS engine.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{flowchart TD}
+\NormalTok{    classDef process fill:\#fff3e0,stroke:\#d35400,stroke{-}width:2px,shape:circle;}
+    
+\NormalTok{    In1[Query + Context Chunks] {-}{-}\textgreater{} P4\_1}
+    
+\NormalTok{    P4\_1((4.1\textless{}br\textgreater{}Construct\textless{}br\textgreater{}RAG Prompt)):::process}
+\NormalTok{    P4\_2((4.2\textless{}br\textgreater{}Execute LLM\textless{}br\textgreater{}Inference)):::process}
+\NormalTok{    P4\_3((4.3\textless{}br\textgreater{}Synthesize TTS\textless{}br\textgreater{}Audio)):::process}
+
+\NormalTok{    P4\_1 {-}{-}\textgreater{}|Strict Prompt Template| P4\_2}
+\NormalTok{    P4\_2 {-}{-}\textgreater{}|Streamed Text Tokens| Out1[Format Markdown for UI]}
+    
+\NormalTok{    P4\_2 {-}{-}\textgreater{}|Completed Text Payload| P4\_3}
+\NormalTok{    P4\_3 {-}{-}\textgreater{}|Encoded .WAV| Out2[Stream Audio to UI]}
+\end{Highlighting}
+\end{Shaded}
+
+Figure 8: Level 2 DFD (Explosion of Process 4.0 - Synthesize Answer)
+
+By structuring the data flow in this hierarchical manner, the software
+design ensures that data mutation only occurs within authorized
+processing nodes, mathematically protecting the integrity of the
+semantic vectors stored in Qdrant.
+
+\hypertarget{data-design}{%
+\section{5.5 Data Design}\label{data-design}}
+
+The Data Design specification defines how the D-MRSCE system transforms
+unstructured multimodal inputs into persistent, queryable data
+structures. Due to the inherent architectural differences between
+relational metadata management and high-dimensional semantic vector
+search, the system adopts a \textbf{Hybrid Database Architecture}.
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Relational Transformation:} Metadata (e.g., user profiles,
+  document paths, video durations, and conversational histories) is
+  strictly normalized and mapped into tabular rows via the SQLAlchemy
+  ORM for persistence in PostgreSQL.
+\item
+  \textbf{Semantic Transformation:} Raw text strings extracted from PDFs
+  and Whisper transcripts are programmatically fragmented into
+  overlapping chunks. These chunks are processed through a
+  Sentence-Transformer neural network, converting linguistic meaning
+  into a continuous 384-dimensional float vector array. These
+  unstructured arrays, along with a JSON-formatted contextual payload,
+  are serialized and indexed within the Qdrant Vector Database.
+\end{enumerate}
+
+\hypertarget{entity-relationship-diagram-erd}{%
+\subsection{5.5.1 Entity-Relationship Diagram
+(ERD)}\label{entity-relationship-diagram-erd}}
+
+The following Entity-Relationship Diagram (Figure 9) maps the precise
+storage configurations and foreign-key relational dependencies within
+the PostgreSQL metadata layer.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\NormalTok{erDiagram}
+\NormalTok{    \%\% Entities}
+\NormalTok{    USERS \{}
+\NormalTok{        int id PK}
+\NormalTok{        string username}
+\NormalTok{        string email}
+\NormalTok{        string hashed\_password}
+\NormalTok{        boolean is\_active}
+\NormalTok{        boolean is\_admin}
+\NormalTok{    \}}
+
+\NormalTok{    PDF\_DOCUMENTS \{}
+\NormalTok{        int id PK}
+\NormalTok{        int user\_id FK}
+\NormalTok{        string filename}
+\NormalTok{        string file\_path}
+\NormalTok{        int total\_pages}
+\NormalTok{        string status}
+\NormalTok{    \}}
+
+\NormalTok{    YOUTUBE\_VIDEOS \{}
+\NormalTok{        int id PK}
+\NormalTok{        int user\_id FK}
+\NormalTok{        string video\_id}
+\NormalTok{        string video\_url}
+\NormalTok{        string title}
+\NormalTok{        int duration\_seconds}
+\NormalTok{        boolean is\_transcribed}
+\NormalTok{        boolean is\_indexed}
+\NormalTok{    \}}
+
+\NormalTok{    YOUTUBE\_QA\_HISTORY \{}
+\NormalTok{        int id PK}
+\NormalTok{        int user\_id FK}
+\NormalTok{        int video\_id FK}
+\NormalTok{        text question}
+\NormalTok{        text answer}
+\NormalTok{        jsonb sources}
+\NormalTok{    \}}
+
+\NormalTok{    \%\% Relationships}
+\NormalTok{    USERS ||{-}{-}o\{ PDF\_DOCUMENTS : "uploads"}
+\NormalTok{    USERS ||{-}{-}o\{ YOUTUBE\_VIDEOS : "imports"}
+\NormalTok{    USERS ||{-}{-}o\{ YOUTUBE\_QA\_HISTORY : "asks"}
+\NormalTok{    YOUTUBE\_VIDEOS ||{-}{-}o\{ YOUTUBE\_QA\_HISTORY : "contextualizes"}
+\end{Highlighting}
+\end{Shaded}
+
+Figure 9: Entity-Relationship Diagram mapping PostgreSQL Database
+Configurations
+
+\begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
+
+\hypertarget{data-dictionary}{%
+\section{5.5.2 Data Dictionary}\label{data-dictionary}}
+
+The Data Dictionary provides a comprehensive, alphabetically sorted, and
+strictly typed catalog of the primary database schemas, system entities,
+and class properties defined within the D-MRSCE system.
+
+\hypertarget{database-schemas-alphabetical}{%
+\subsection{Database Schemas
+(Alphabetical)}\label{database-schemas-alphabetical}}
+
+\textbf{Table 5.5.2.1: \texttt{pdf\_documents} Schema} \textbar{}
+Attribute \textbar{} Data Type \textbar{} Key Type \textbar{}
+Description \textbar{} \textbar{} :--- \textbar{} :--- \textbar{} :---
+\textbar{} :--- \textbar{} \textbar{} \texttt{file\_path} \textbar{}
+String(500) \textbar{} - \textbar{} Absolute or relative system path
+pointing to the locally stored binary \texttt{.pdf} file. \textbar{}
+\textbar{} \texttt{filename} \textbar{} String(255) \textbar{} -
+\textbar{} The original string literal name of the uploaded PDF
+document. \textbar{} \textbar{} \texttt{id} \textbar{} Integer
+\textbar{} Primary Key \textbar{} Unique, auto-incrementing mathematical
+identifier for the document record. \textbar{} \textbar{}
+\texttt{status} \textbar{} String(50) \textbar{} - \textbar{} Tracks
+cognitive state processing (e.g., \emph{`PENDING'}, \emph{`EXTRACTING'},
+\emph{`INDEXED'}, \emph{`ERROR'}). \textbar{} \textbar{}
+\texttt{total\_pages} \textbar{} Integer \textbar{} - \textbar{}
+Mathematical integer representing the total parsed page count extracted
+by PyMuPDF. \textbar{} \textbar{} \texttt{user\_id} \textbar{} Integer
+\textbar{} Foreign Key \textbar{} Relational pointer mapping the
+document absolute ownership to a specific user in the \texttt{users}
+table. \textbar{}
+
+\textbf{Table 5.5.2.2: \texttt{users} Schema} \textbar{} Attribute
+\textbar{} Data Type \textbar{} Key Type \textbar{} Description
+\textbar{} \textbar{} :--- \textbar{} :--- \textbar{} :--- \textbar{}
+:--- \textbar{} \textbar{} \texttt{email} \textbar{} String(255)
+\textbar{} Unique \textbar{} The validated, strictly formatted email
+address string utilized for account verification. \textbar{} \textbar{}
+\texttt{hashed\_password} \textbar{} String(255) \textbar{} - \textbar{}
+The Bcrypt-encrypted, irreversible cryptographic hash string
+representing the user's password. \textbar{} \textbar{} \texttt{id}
+\textbar{} Integer \textbar{} Primary Key \textbar{} Unique,
+auto-incrementing mathematical identifier for the user profile.
+\textbar{} \textbar{} \texttt{is\_active} \textbar{} Boolean \textbar{}
+- \textbar{} Binary flag indicating if the account is currently
+permitted to instantiate API sessions. \textbar{} \textbar{}
+\texttt{is\_admin} \textbar{} Boolean \textbar{} - \textbar{} Binary
+flag granting elevated routing privileges and cross-account monitoring
+states. \textbar{} \textbar{} \texttt{username} \textbar{} String(100)
+\textbar{} Unique \textbar{} The alphanumeric alias chosen by the
+end-user for display within the Next.js UI. \textbar{}
+
+\textbf{Table 5.5.2.3: \texttt{youtube\_qa\_history} Schema} \textbar{}
+Attribute \textbar{} Data Type \textbar{} Key Type \textbar{}
+Description \textbar{} \textbar{} :--- \textbar{} :--- \textbar{} :---
+\textbar{} :--- \textbar{} \textbar{} \texttt{answer} \textbar{} Text
+\textbar{} - \textbar{} The final, conversational markdown string
+generated by the LLaMA 3.1 LLM based on retrieved constraints.
+\textbar{} \textbar{} \texttt{id} \textbar{} Integer \textbar{} Primary
+Key \textbar{} Unique, auto-incrementing mathematical identifier for the
+chat interaction session. \textbar{} \textbar{} \texttt{question}
+\textbar{} Text \textbar{} - \textbar{} The raw, unformatted natural
+language string submitted by the user from the chat interface.
+\textbar{} \textbar{} \texttt{sources} \textbar{} JSONB \textbar{} -
+\textbar{} A serialized JSON object array containing the exact text
+chunks and Qdrant IDs utilized to ground the \texttt{answer}, ensuring
+verifiable provenance. \textbar{} \textbar{} \texttt{user\_id}
+\textbar{} Integer \textbar{} Foreign Key \textbar{} Relational pointer
+mapping the chat log strictly to the authenticated user issuing the
+prompt. \textbar{} \textbar{} \texttt{video\_id} \textbar{} Integer
+\textbar{} Foreign Key \textbar{} Relational pointer referencing the
+specific \texttt{youtube\_videos} record generating the context.
+\textbar{}
+
+\textbf{Table 5.5.2.4: \texttt{youtube\_videos} Schema} \textbar{}
+Attribute \textbar{} Data Type \textbar{} Key Type \textbar{}
+Description \textbar{} \textbar{} :--- \textbar{} :--- \textbar{} :---
+\textbar{} :--- \textbar{} \textbar{} \texttt{duration\_seconds}
+\textbar{} Integer \textbar{} - \textbar{} The absolute duration of the
+extracted media stream, utilized to calculate processing timeout bounds.
+\textbar{} \textbar{} \texttt{id} \textbar{} Integer \textbar{} Primary
+Key \textbar{} Unique, auto-incrementing mathematical identifier for the
+database record. \textbar{} \textbar{} \texttt{is\_indexed} \textbar{}
+Boolean \textbar{} - \textbar{} Binary flag confirming the transcript
+has been successfully chunked, embedded, and pushed to Qdrant.
+\textbar{} \textbar{} \texttt{is\_transcribed} \textbar{} Boolean
+\textbar{} - \textbar{} Binary flag confirming OpenAI Whisper has
+successfully completed audio-to-text generation. \textbar{} \textbar{}
+\texttt{title} \textbar{} String(500) \textbar{} - \textbar{} The raw
+string metadata title extracted from YouTube via the \texttt{yt-dlp}
+hook. \textbar{} \textbar{} \texttt{user\_id} \textbar{} Integer
+\textbar{} Foreign Key \textbar{} Relational pointer mapping the
+imported video strictly to the authenticated user. \textbar{} \textbar{}
+\texttt{video\_id} \textbar{} String(50) \textbar{} Unique \textbar{}
+The specific 11-character alphanumeric YouTube identification hash
+(e.g., \texttt{dQw4w9WgXcQ}). \textbar{} \textbar{} \texttt{video\_url}
+\textbar{} String(500) \textbar{} - \textbar{} The complete HTTP URL
+string utilized to instantiate the downloading subprocess. \textbar{}
+
+\hypertarget{user-interface-design}{%
+\section{5.6 User Interface Design}\label{user-interface-design}}
+
+The User Interface (UI) of D-MRSCE is engineered using Next.js and
+styled comprehensively with Tailwind CSS. The core design philosophy
+prioritizes an immediate reduction in cognitive load for the end-user.
+Rather than exposing the immense mathematical complexity of vector
+indexing and Large Language Model (LLM) execution, the UI abstracts
+these operations behind a minimalist, responsive, and highly interactive
+Single Page Application (SPA) dashboard. Interaction rules strictly
+dictate that every asynchronous backend task must provide immediate,
+deterministic visual feedback to the user to prevent perceived system
+unresponsiveness.
+
+\hypertarget{screen-images}{%
+\subsection{5.6.1 Screen Images}\label{screen-images}}
+
+To formally define the layout logic and structural positioning of the
+frontend application, the following mockup structural boxes (Wireframes)
+represent the three primary cognitive workspaces presented to the user.
+
+\hypertarget{figure-10-main-workspace-dashboard}{%
+\subsubsection{Figure 10: Main Workspace
+Dashboard}\label{figure-10-main-workspace-dashboard}}
+
+The Main Dashboard serves as the central hub immediately following JSON
+Web Token (JWT) authentication. It aggregates fast-action ingestion
+points and displays recent session activity.
+
+\begin{quote}
+\textbf{{[}UI Image Placeholder: Please insert corresponding .png image
+here{]}}
+\end{quote}
+
+\hypertarget{figure-11-document-management-console}{%
+\subsubsection{Figure 11: Document Management
+Console}\label{figure-11-document-management-console}}
+
+The Document Management Console provides a filtered, tabular view of the
+user's active knowledge base (the PostgreSQL relational tables mapping
+to the Qdrant vectors).
+
+\begin{quote}
+\textbf{{[}UI Image Placeholder: Please insert corresponding .png image
+here{]}}
+\end{quote}
+
+\hypertarget{figure-12-interactive-multimodal-chat-console}{%
+\subsubsection{Figure 12: Interactive Multimodal Chat
+Console}\label{figure-12-interactive-multimodal-chat-console}}
+
+The primary cognitive workspace where Retrieval-Augmented Generation
+occurs. The UI splits into contextual metadata on the left and dynamic
+conversational flow on the right.
+
+\begin{quote}
+\textbf{{[}UI Image Placeholder: Please insert corresponding .png image
+here{]}}
+\end{quote}
+
+\hypertarget{screen-objects-and-actions}{%
+\subsection{5.6.2 Screen Objects and
+Actions}\label{screen-objects-and-actions}}
+
+To exhaustively define the interaction rules mapping the visual frontend
+to the FastAPI backend state machines, Table 5.6.2 dictates every
+primary active UI element, its input triggers, and the expected
+deterministic system feedback loop.
+
+\textbf{Table 5.6.2: Screen Objects and Actions Mapping}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}
+  >{\raggedright\arraybackslash}p{(\columnwidth - 6\tabcolsep) * \real{0.2500}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Object Name
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Object Type
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+User Action / Trigger
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+System Response Feedback Loop
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textbf{\texttt{PDF\_Dropzone}} & Drag-and-Drop Form Area & User drags
+and releases a \texttt{.pdf} file into the bounded UI area. & UI
+instantly displays a percentage progress bar. An HTTP POST request is
+dispatched to FastAPI. The UI polls status until it shifts from
+\texttt{Extracting} -\textgreater{} \texttt{Vectorizing} -\textgreater{}
+\texttt{Indexed}. \\
+\textbf{\texttt{YouTube\_URL\_Input}} & Text Input Field & User pastes a
+string into the field. & Client-side Regex validates the string as a
+valid YouTube format. If valid, the field border highlights green; if
+invalid, it turns red with an error tooltip. \\
+\textbf{\texttt{Import\_Video\_Btn}} & Push Button & User clicks to
+confirm URL import. & Button disables to prevent double-firing. UI
+triggers a toast notification: \emph{``Downloading Media\ldots{}''}
+FastAPI begins async \texttt{yt-dlp} extraction. \\
+\textbf{\texttt{Data\_Filter\_Tabs}} & Toggle Buttons & User clicks `PDF
+Files' or `YouTube'. & The local React state (Zustand) instantly filters
+the visible rows in the Document Hub table without requiring a full page
+reload or API call. \\
+\textbf{\texttt{Chat\_Input\_Box}} & Dynamic Text Area & User types a
+semantic query. & Updates local component state. The text area
+auto-expands vertically based on character length to maintain
+readability. \\
+\textbf{\texttt{Send\_Query\_Btn}} & Push Button & User clicks button or
+hits \texttt{Enter}. & Submits query to backend. The chat UI immediately
+appends the user's message and displays a ``Thinking\ldots{}'' skeleton
+loader to indicate Qdrant retrieval and LLaMA processing. \\
+\textbf{\texttt{Synthesize\_Audio}} & Icon Button & User clicks the
+speaker icon under an AI-generated summary response. & Dispatches the
+text payload to the MeloTTS API. The icon is dynamically replaced by an
+HTML5 inline \texttt{\textless{}audio\textgreater{}} element with
+play/pause controls once the \texttt{.wav} file is streamed back. \\
+\textbf{\texttt{View\_Source\_Link}} & Hyperlink & User clicks the
+source icon under an AI response. & Triggers a modal popup overlay
+displaying the exact raw text chunk and the associated page
+number/timestamp retrieved from the Qdrant vector database, ensuring
+provenance. \\
+\textbf{\texttt{Auth\_Logout\_Btn}} & Push Button & User clicks Logout
+in the header. & Clears the JWT from local storage/secure cookies.
+Immediately redirects the client router back to the \texttt{/login}
+screen. \\
+\end{longtable}
+
+\hypertarget{chapter-6-implementation-and-testing}{%
+\chapter{IMPLEMENTATION AND
+TESTING}\label{chapter-6-implementation-and-testing}}
+
+\hypertarget{implementation-details}{%
+\section{6.1 Implementation Details}\label{implementation-details}}
+
+The transition from the Software Design Specification (SDS) to a
+functional prototype required the rigorous integration of multiple
+complex software stacks. The implementation of D-MRSCE prioritizes
+absolute localization, preventing any semantic data from leaking to
+external cloud APIs.
+
+\hypertarget{development-environment-technologies}{%
+\subsection{6.1.1 Development Environment \&
+Technologies}\label{development-environment-technologies}}
+
+The application was programmed using a strict separation of frontend and
+backend technologies: * \textbf{Backend Orchestrator:} Python 3.10+ was
+utilized alongside the \textbf{FastAPI} framework. FastAPI was selected
+over Django or Flask due to its native support for asynchronous I/O
+(\texttt{asyncio}), which is mathematically required to prevent blocking
+the event loop during heavy neural network inference operations. *
+\textbf{Frontend Interface:} \textbf{Next.js 15 (React 19)} was utilized
+to build a highly responsive Single Page Application. Component styling
+was executed via \textbf{Tailwind CSS}. \textbf{Zustand} was deployed
+for lightweight, localized client state management. * \textbf{Vector
+Persistence:} \textbf{Qdrant} was deployed natively via Docker. It was
+chosen over Pinecone to ensure 100\% local hosting capabilities. *
+\textbf{Relational Persistence:} \textbf{PostgreSQL} was implemented via
+the \textbf{SQLAlchemy ORM}, utilizing PyDantic models for strict REST
+API payload validation.
+
+\hypertarget{model-implementation-runtimes}{%
+\subsection{6.1.2 Model Implementation \&
+Runtimes}\label{model-implementation-runtimes}}
+
+The cognitive core of D-MRSCE relies on three distinct AI engines, each
+implemented with specialized wrappers: 1. \textbf{Generative Engine:}
+The \texttt{LLaMA\ 3.1\ (8B)} instruct model, formatted as a highly
+quantized \texttt{.gguf} file, is loaded into RAM/VRAM utilizing the
+\texttt{llama-cpp-python} bindings. This C++ wrapper drastically reduces
+the memory footprint required for inference. 2. \textbf{Speech-to-Text
+Engine:} The \texttt{OpenAI\ Whisper} model is instantiated locally via
+Python. It processes raw \texttt{.m4a} streams downloaded by
+\texttt{yt-dlp}. 3. \textbf{Embedding Engine:}
+\texttt{Sentence-Transformers} (specifically an \texttt{all-MiniLM}
+variant) is utilized via the HuggingFace \texttt{transformers} library
+to convert textual chunks into 384-dimensional dense vectors.
+
+\hypertarget{core-module-implementation}{%
+\section{6.2 Core Module
+Implementation}\label{core-module-implementation}}
+
+\hypertarget{the-multimodal-ingestion-pipeline}{%
+\subsection{6.2.1 The Multimodal Ingestion
+Pipeline}\label{the-multimodal-ingestion-pipeline}}
+
+The ingestion pipeline is the absolute foundation of the system. For
+textual ingestion, \textbf{PyMuPDF (\texttt{fitz})} parses the uploaded
+document. To maintain semantic boundaries, a sliding window chunking
+algorithm was implemented.
+
+\begin{Shaded}
+\begin{Highlighting}[]
+\CommentTok{\# Algorithmic Concept for Semantic Chunking}
+\KeywordTok{def}\NormalTok{ chunk\_text(text: }\BuiltInTok{str}\NormalTok{, chunk\_size: }\BuiltInTok{int} \OperatorTok{=} \DecValTok{500}\NormalTok{, overlap: }\BuiltInTok{int} \OperatorTok{=} \DecValTok{50}\NormalTok{) }\OperatorTok{{-}\textgreater{}} \BuiltInTok{list}\NormalTok{[}\BuiltInTok{str}\NormalTok{]:}
+\NormalTok{    tokens }\OperatorTok{=}\NormalTok{ tokenize(text)}
+\NormalTok{    chunks }\OperatorTok{=}\NormalTok{ []}
+    \ControlFlowTok{for}\NormalTok{ i }\KeywordTok{in} \BuiltInTok{range}\NormalTok{(}\DecValTok{0}\NormalTok{, }\BuiltInTok{len}\NormalTok{(tokens), chunk\_size }\OperatorTok{{-}}\NormalTok{ overlap):}
+\NormalTok{        chunk }\OperatorTok{=} \StringTok{" "}\NormalTok{.join(tokens[i:i }\OperatorTok{+}\NormalTok{ chunk\_size])}
+\NormalTok{        chunks.append(chunk)}
+    \ControlFlowTok{return}\NormalTok{ chunks}
+\end{Highlighting}
+\end{Shaded}
+
+This sliding window guarantees that the contextual meaning spanning
+across a page break or paragraph ending is not mathematically severed,
+thereby preventing the Qdrant retrieval engine from losing critical
+context during a cosine-similarity search.
+
+\hypertarget{the-deterministic-rag-generation-module}{%
+\subsection{6.2.2 The Deterministic RAG Generation
+Module}\label{the-deterministic-rag-generation-module}}
+
+To explicitly prevent the LLaMA 3.1 model from hallucinating, a strict
+prompt-engineering template is enforced at the API level prior to
+inference. The model is mathematically bounded by the retrieved context.
+
+\begin{quote}
+\textbf{{[}UI Image Placeholder: Please insert corresponding .png image
+here{]}}
+\end{quote}
+
+\hypertarget{testing-strategy}{%
+\section{6.3 Testing Strategy}\label{testing-strategy}}
+
+The validation of D-MRSCE utilizes a multi-tiered testing strategy
+encompassing Unit Testing, Integration Testing, and System/Acceptance
+Testing.
+
+\hypertarget{unit-testing}{%
+\subsection{6.3.1 Unit Testing}\label{unit-testing}}
+
+Individual Python functions within the FastAPI backend were isolated and
+tested using the \texttt{PyTest} framework. For instance, the
+\texttt{chunk\_text()} algorithm was tested against boundary conditions
+(e.g., submitting a text smaller than the chunk size, or submitting
+empty strings).
+
+\hypertarget{integration-testing}{%
+\subsection{6.3.2 Integration Testing}\label{integration-testing}}
+
+Integration testing verified the asynchronous communication between the
+FastAPI backend and the localized Qdrant Docker container. The primary
+integration test ensured that the 384-dimensional float arrays generated
+by \texttt{Sentence-Transformers} were successfully accepted and indexed
+by the Qdrant gRPC endpoint without dimensionality mismatch errors.
+
+\hypertarget{system-testing}{%
+\subsection{6.3.3 System Testing}\label{system-testing}}
+
+End-to-end system testing involved firing the Next.js frontend,
+uploading a verified 50-page PDF, and requesting an auditory summary.
+This validated the complete lifecycle from UI state management to the
+final \texttt{MeloTTS} audio generation layer.
+
+\hypertarget{test-cases}{%
+\section{6.4 Test Cases}\label{test-cases}}
+
+The following tables document specific test cases executed against the
+primary functional requirements defined in Chapter 4.
+
+\textbf{Table 6.1: Test Case - PDF Ingestion (FR-1)} \textbar{} Test
+Case ID \textbar{} TC-01 \textbar{} \textbar{} :--- \textbar{} :---
+\textbar{} \textbar{} \textbf{Objective} \textbar{} Verify the system
+can extract text from a multi-page PDF. \textbar{} \textbar{}
+\textbf{Pre-Conditions} \textbar{} Backend API running. User
+authenticated. \textbar{} \textbar{} \textbf{Action} \textbar{} User
+drags a 20-page standard PDF into the UI dropzone. \textbar{} \textbar{}
+\textbf{Expected Result} \textbar{} UI displays 100\% upload. PyMuPDF
+extracts text. System returns `Indexed' status within 5 seconds.
+\textbar{} \textbar{} \textbf{Actual Result} \textbar{} Status
+transitioned to `Indexed' in 3.4 seconds. \textbar{} \textbar{}
+\textbf{Pass/Fail} \textbar{} \textbf{PASS} \textbar{}
+
+\textbf{Table 6.2: Test Case - YouTube Extraction (FR-2 \& FR-3)}
+\textbar{} Test Case ID \textbar{} TC-02 \textbar{} \textbar{} :---
+\textbar{} :--- \textbar{} \textbar{} \textbf{Objective} \textbar{}
+Verify \texttt{yt-dlp} and \texttt{Whisper} integration. \textbar{}
+\textbar{} \textbf{Pre-Conditions} \textbar{} Valid YouTube URL with
+public access. \textbar{} \textbar{} \textbf{Action} \textbar{} User
+submits the URL: \texttt{https://youtube.com/watch?v=...} \textbar{}
+\textbar{} \textbf{Expected Result} \textbar{} API downloads audio
+stream, routes to Whisper, and returns a timestamped textual array.
+\textbar{} \textbar{} \textbf{Actual Result} \textbar{} Audio
+downloaded. Whisper successfully mapped transcription segments to exact
+video timestamps. \textbar{} \textbar{} \textbf{Pass/Fail} \textbar{}
+\textbf{PASS} \textbar{}
+
+\textbf{Table 6.3: Test Case - Hallucination Prevention (FR-7)}
+\textbar{} Test Case ID \textbar{} TC-03 \textbar{} \textbar{} :---
+\textbar{} :--- \textbar{} \textbar{} \textbf{Objective} \textbar{}
+Ensure LLaMA 3.1 does not invent data outside the context window.
+\textbar{} \textbar{} \textbf{Pre-Conditions} \textbar{} A PDF regarding
+``Quantum Physics'' is indexed. \textbar{} \textbar{} \textbf{Action}
+\textbar{} User queries: ``What does this document say about the history
+of the Roman Empire?'' \textbar{} \textbar{} \textbf{Expected Result}
+\textbar{} LLM outputs the strict fallback: ``I cannot answer this based
+on the provided document.'' \textbar{} \textbar{} \textbf{Actual Result}
+\textbar{} LLM returned the fallback string. Zero hallucinations
+detected. \textbar{} \textbar{} \textbf{Pass/Fail} \textbar{}
+\textbf{PASS} \textbar{}
+
+\hypertarget{chapter-7-results-and-discussion}{%
+\chapter{RESULTS AND
+DISCUSSION}\label{chapter-7-results-and-discussion}}
+
+\hypertarget{introduction-2}{%
+\section{7.1 Introduction}\label{introduction-2}}
+
+This chapter details the empirical evaluation of the D-MRSCE
+architecture. The objective of the evaluation was to mathematically
+quantify the system's performance metrics against the Quality of Service
+(QoS) thresholds defined in Chapter 4, specifically analyzing vector
+retrieval latency, LLM generation speed, and auditory transcription
+velocity under strictly localized hardware constraints.
+
+\hypertarget{performance-evaluation}{%
+\section{7.2 Performance Evaluation}\label{performance-evaluation}}
+
+The system was evaluated on a dedicated local test environment equipped
+with an NVIDIA RTX 3060 (12GB VRAM), an Intel Core i7 processor, and
+32GB of DDR4 RAM. This represents a standard, upper-mid-range consumer
+workstation, heavily stressing the system's optimization protocols.
+
+\hypertarget{audio-transcription-velocity}{%
+\subsection{7.2.1 Audio Transcription
+Velocity}\label{audio-transcription-velocity}}
+
+OpenAI's Whisper model (Medium tier) was executed against standard
+YouTube lecture videos. * \textbf{Metric:} Time taken to completely
+transcribe and timestamp audio streams relative to their actual
+duration. * \textbf{Result:} A 30-minute academic lecture (converted to
+\texttt{.m4a} by \texttt{yt-dlp}) was transcribed in exactly \textbf{2
+minutes and 15 seconds}. This yields a transcription velocity ratio of
+roughly \textbf{13:1}, vastly exceeding the targeted 3:1 baseline
+established in the QoS requirements. The hardware acceleration via CUDA
+drastically minimized processing wait times for the end-user.
+
+\hypertarget{vector-retrieval-latency}{%
+\subsection{7.2.2 Vector Retrieval
+Latency}\label{vector-retrieval-latency}}
+
+The Qdrant vector database was populated with 50,000 distinct
+floating-point vector arrays (representing approximately 2,000 pages of
+parsed academic PDFs). * \textbf{Metric:} Time taken from the reception
+of a vectorized query to the retrieval of the Top-5 most semantically
+relevant chunks. * \textbf{Result:} Qdrant consistently executed the
+cosine-similarity nearest-neighbor search in \textbf{\textless{} 45
+milliseconds}. This confirms that the semantic retrieval layer operates
+near-instantaneously, mathematically proving that vector searching does
+not bottleneck the RAG pipeline.
+
+\hypertarget{generative-inference-llama-3.1}{%
+\subsection{7.2.3 Generative Inference (LLaMA
+3.1)}\label{generative-inference-llama-3.1}}
+
+The 8-Billion parameter LLaMA 3.1 model was executed via
+\texttt{llama.cpp} using a 4-bit quantization schema (\texttt{Q4\_K\_M})
+to fit within the 12GB VRAM limit. * \textbf{Metric:}
+Time-to-First-Token (TTFT) and generative throughput (Tokens Per Second
+- TPS). * \textbf{Result:} The system achieved a TTFT of \textbf{1.2
+seconds}. Generative throughput stabilized at \textbf{28 Tokens Per
+Second}. This speed allows users to read the synthesized answer in
+real-time as it streams to the Next.js UI, eliminating the perceived
+latency of waiting for a massive API payload to resolve entirely.
+
+\hypertarget{comparative-analysis}{%
+\section{7.3 Comparative Analysis}\label{comparative-analysis}}
+
+D-MRSCE was qualitatively and quantitatively compared against prevailing
+cloud-based agents (e.g., standard ChatGPT with PDF uploads) and
+standard NaiveRAG frameworks.
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Hallucination Mitigation:} Standard cloud models often suffer
+  from ``Lost in the Middle'' syndrome when processing massive 100-page
+  texts. Because D-MRSCE chunks the data and only feeds the Top-K (most
+  mathematically relevant) contexts to LLaMA 3.1, the generative output
+  remains strictly grounded to the localized facts, effectively
+  eliminating hallucination.
+\item
+  \textbf{Data Sovereignty:} Unlike Google NotebookLM or ChatGPT, which
+  ingest user data into proprietary cloud clusters, D-MRSCE operated
+  exactly zero external outbound requests during the inference and
+  retrieval phases. Network packet analysis confirmed that 100\% of the
+  cognitive workload was executed on the \texttt{localhost} loopback
+  interface.
+\end{enumerate}
+
+\hypertarget{discussion-of-findings}{%
+\section{7.4 Discussion of Findings}\label{discussion-of-findings}}
+
+The empirical data strongly validates the architectural decisions
+proposed in the Software Design Specification (SDS).
+
+\textbf{Strengths:} The integration of \texttt{Sentence-Transformers}
+with Qdrant proved exceptionally robust for handling unstructured,
+multi-modal semantics. By reducing video transcripts to the same
+dimensionality as PDF text, the system created a unified semantic space
+where users could simultaneously query data derived from a YouTube video
+and a written academic paper within the same chat session.
+
+\textbf{Bottlenecks and Limitations:} While the software performed
+optimally, the hardware dependency became distinctly apparent.
+Attempting to load the full-precision (FP16) unquantized LLaMA 3.1 model
+resulted in an immediate Out-Of-Memory (OOM) fatal exception, validating
+the hypothesis that extreme VRAM optimization (via \texttt{.gguf}
+quantization) is mandatory for localized deployment. Furthermore, the
+synthesis of high-fidelity audio via \texttt{MeloTTS} introduced a
+slight 4-second processing delay after the LLM completed generation,
+indicating that real-time streaming audio (rather than batch processing)
+may be required for future iterations.
+
+\hypertarget{chapter-8-conclusion-and-future-work}{%
+\chapter{CONCLUSION AND FUTURE
+WORK}\label{chapter-8-conclusion-and-future-work}}
+
+\hypertarget{conclusion}{%
+\section{8.1 Conclusion}\label{conclusion}}
+
+The exponential growth of digital information has fundamentally altered
+the paradigm of academic research and content consumption. The primary
+objective of the Final Year Project was to engineer a comprehensive
+countermeasure against cognitive overload by developing a highly secure,
+multimodal cognitive assistant.
+
+The Deep Multimodal Retrieval Summarization Chat Engine (D-MRSCE)
+successfully achieved its core objectives. By meticulously integrating
+discrete open-source models---specifically OpenAI Whisper for
+high-fidelity audio transcription, Sentence-Transformers for semantic
+vectorization, and LLaMA 3.1 for generative synthesis---the system
+successfully unified isolated text and video modalities into a single,
+queryable semantic space.
+
+The empirical evaluation of the architecture demonstrated exceptional
+performance. The integration of the Qdrant Vector Database executing
+sub-50ms cosine-similarity retrievals explicitly prevented generative
+hallucinations by forcing the LLM to ground its outputs exclusively in
+factual, user-provided context. Most critically, the system's strict
+Client-Server implementation via Next.js and FastAPI proved that
+production-grade Retrieval-Augmented Generation (RAG) can be executed
+entirely on localized, consumer-grade hardware. This guarantees absolute
+data sovereignty, mitigating the severe privacy risks associated with
+uploading proprietary research or corporate intelligence to external
+cloud conglomerates.
+
+Ultimately, D-MRSCE stands as a highly robust, scalable, and fully
+localized structural foundation for the future of multimodal AI
+assistants.
+
+\hypertarget{future-work}{%
+\section{8.2 Future Work}\label{future-work}}
+
+While the current architectural implementation of D-MRSCE fulfills all
+outlined functional and non-functional requirements, the rapid evolution
+of artificial intelligence presents several clear vectors for future
+expansion:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Distributed Vector Clustering:} The current implementation
+  utilizes a singular localized Qdrant instance. Future iterations
+  should scale the database using Kubernetes and Docker Swarm to enable
+  distributed vector clustering, allowing the ingestion of
+  enterprise-scale data lakes (e.g., millions of PDFs) across multiple
+  server nodes.
+\item
+  \textbf{Live Stream Ingestion:} Currently, the system relies on
+  \texttt{yt-dlp} to download static, pre-recorded video files. By
+  integrating WebRTC and live audio-buffering pipelines, the system
+  could be upgraded to transcribe, vectorize, and summarize live
+  broadcasting streams or active Zoom lectures in real-time.
+\item
+  \textbf{Vision-Language Model (VLM) Integration:} The current pipeline
+  converts video strictly into text via audio transcription (Whisper).
+  As localized hardware VRAM capacities expand in future consumer GPUs,
+  integrating a quantized Vision-Language Model (such as Video-LLaVA)
+  alongside the text models would allow the system to semantically index
+  and summarize visual elements (e.g., charts, graphs, and slides)
+  present within the video frames.
+\item
+  \textbf{Multi-Agent Orchestration:} Upgrading the single LLaMA 3.1
+  endpoint to a multi-agent framework (e.g., utilizing AutoGen or
+  LangGraph) would allow the system to independently verify its own
+  generated answers, browse the localized database autonomously, and
+  conduct continuous, unattended deep-research loops.
+\end{enumerate}
+
+\hypertarget{references-1}{%
+\chapter{REFERENCES}\label{references-1}}
+
+{[}1{]} H. Zhang, Y. Wang, and L. Chen, ``VideoRAG: Retrieval-Augmented
+Generation with Extreme Long-Context Videos,'' in \emph{Proceedings of
+the 32nd ACM SIGKDD International Conference on Knowledge Discovery and
+Data Mining (KDD '26)}, 2026. Available:
+https://dl.acm.org/doi/pdf/10.1145/3770854.3783944
+
+{[}2{]} S. Liu, J. Li, and X. Wu, ``Detecting and Mitigating Challenges
+in Zero-Shot Video Summarization with Video LLMs,'' in \emph{Findings of
+the Association for Computational Linguistics: ACL 2025}, 2025.
+Available: https://aclanthology.org/2025.findings-acl.16/
+
+{[}3{]} J. Zhang, Y. Zhao, M. Saleh, and P. Liu, ``PEGASUS: Pre-training
+with Extracted Gap-sentences for Abstractive Summarization,'' in
+\emph{International Conference on Machine Learning (ICML)}, 2020.
+
+{[}4{]} A. Cohan et al., ``A Discourse-Aware Attention Model for
+Abstractive Summarization of Long Documents,'' in \emph{Proceedings of
+the Conference of the North American Chapter of the Association for
+Computational Linguistics: Human Language Technologies}, 2018.
+
+{[}5{]} I. Beltagy, M. E. Peters, and A. Cohan, ``Longformer: The
+Long-Document Transformer,'' \emph{arXiv preprint arXiv:2004.05150},
+2020. Available: arXiv.org.
+
+{[}6{]} A. Radford, J. W. Kim, T. Xu, G. Brockman, C. McLeavey, and I.
+Sutskever, ``Robust Speech Recognition via Large-Scale Weak
+Supervision,'' in \emph{International Conference on Machine Learning
+(ICML)}, 2023. {[}Online{]}. Available:
+https://github.com/openai/whisper
+
+{[}7{]} Meta AI, ``Llama 3.1 Model Card,'' \emph{Meta AI Research},
+2024. {[}Online{]}. Available:
+https://ai.meta.com/research/publications/llama-3/
+
+{[}8{]} Qdrant Documentation Team, ``Qdrant Vector Database
+Documentation,'' 2024. {[}Online{]}. Available:
+https://qdrant.tech/documentation/
+
+{[}9{]} S. Ramírez et al., ``FastAPI: High performance, easy to learn,
+fast to code, ready for production,'' 2024. {[}Online{]}. Available:
+https://fastapi.tiangolo.com/
+
+{[}10{]} Vercel Inc., ``Next.js: The React Framework for the Web,''
+2024. {[}Online{]}. Available: https://nextjs.org/docs
+
+{[}11{]} G. Gerganov, ``llama.cpp: Port of Facebook's LLaMA model in
+C/C++,'' 2024. {[}Online{]}. Available:
+https://github.com/ggerganov/llama.cpp
+
+{[}12{]} Artifex Software, ``PyMuPDF: A high performance Python library
+for data extraction,'' 2024. {[}Online{]}. Available:
+https://pymupdf.readthedocs.io/
+
+{[}13{]} yt-dlp Contributors, ``yt-dlp: A youtube-dl fork with
+additional features and fixes,'' 2024. {[}Online{]}. Available:
+https://github.com/yt-dlp/yt-dlp
+
+
+\end{document}

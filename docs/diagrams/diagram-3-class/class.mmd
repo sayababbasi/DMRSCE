@@ -1,0 +1,114 @@
+classDiagram
+    %% Syntax strictly matches Class Diagram requirements
+    %% Classes have names, attributes (middle), operations (bottom)
+    %% Relationships include Multiplicity, Aggregation, and Composition
+
+    class User {
+        +Integer id
+        +String username
+        +String email
+        +String hashed_password
+        +Boolean is_active
+        +Boolean is_admin
+        +DateTime created_at
+        +authenticate()
+        +create_workspace()
+        +update_profile()
+    }
+
+    class Workspace {
+        +Integer id
+        +Integer user_id
+        +String name
+        +String description
+        +DateTime created_at
+        +add_resource()
+        +start_chat_session()
+    }
+
+    class ChatSession {
+        +String id
+        +String title
+        +DateTime created_at
+        +add_message()
+        +retrieve_history()
+    }
+
+    class ChatMessage {
+        +Integer id
+        +String role
+        +Text text
+        +JSONB citations
+        +format_for_display()
+    }
+
+    class YouTubeVideo {
+        +Integer id
+        +String video_id
+        +String video_url
+        +String title
+        +Integer duration_seconds
+        +Boolean is_indexed
+        +fetch_transcript()
+        +generate_summary()
+    }
+
+    class PDFDocument {
+        +Integer id
+        +String filename
+        +String file_path
+        +Integer total_pages
+        +String status
+        +parse_content()
+        +chunk_document()
+    }
+
+    class StudyFlashcard {
+        +Integer id
+        +String source_type
+        +Text front_text
+        +Text back_text
+        +Integer box_level
+        +DateTime next_review
+        +review(is_correct: Boolean)
+        +calculate_next_review()
+    }
+
+    class QuizSession {
+        +String id
+        +String difficulty
+        +Integer total_questions
+        +Float score
+        +submit_answer()
+        +calculate_final_score()
+    }
+
+    class CodeProject {
+        +Integer id
+        +String name
+        +String language
+        +String status
+        +index_repository()
+        +run_ai_review()
+    }
+
+    class CodeFile {
+        +Integer id
+        +String file_name
+        +Text content
+        +Integer file_size
+        +extract_functions()
+    }
+
+    %% Associations, Compositions (*--), and Aggregations (o--)
+    User "1" *-- "0..*" Workspace : owns
+    User "1" *-- "0..*" YouTubeVideo : processes
+    User "1" *-- "0..*" StudyFlashcard : tracks_progress
+    User "1" *-- "0..*" CodeProject : manages
+    User "1" *-- "0..*" QuizSession : takes
+    
+    Workspace "1" o-- "0..*" PDFDocument : contains
+    Workspace "1" o-- "0..*" ChatSession : hosts
+    
+    ChatSession "1" *-- "1..*" ChatMessage : comprises
+    CodeProject "1" *-- "1..*" CodeFile : includes

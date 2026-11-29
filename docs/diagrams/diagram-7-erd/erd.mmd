@@ -1,0 +1,85 @@
+erDiagram
+    %% Entities and their Relationships (Cardinality)
+    USERS ||--o{ WORKSPACES : "owns"
+    USERS ||--o{ YOUTUBE_VIDEOS : "processes"
+    USERS ||--o{ STUDY_FLASHCARDS : "reviews"
+    USERS ||--o{ CODE_PROJECTS : "manages"
+    
+    WORKSPACES ||--o{ PDF_DOCUMENTS : "contains"
+    WORKSPACES ||--o{ YOUTUBE_VIDEOS : "contains"
+    WORKSPACES ||--o{ CHAT_SESSIONS : "hosts"
+    
+    CHAT_SESSIONS ||--o{ CHAT_MESSAGES : "has"
+    YOUTUBE_VIDEOS ||--o{ YOUTUBE_TRANSCRIPTS : "has"
+    PDF_DOCUMENTS ||--o{ PDF_CHUNKS : "chunked_into"
+    CODE_PROJECTS ||--o{ CODE_FILES : "contains"
+
+    %% Entity Structures (Primary Keys and Foreign Keys)
+    USERS {
+        int id PK
+        string username
+        string email
+        string hashed_password
+        boolean is_active
+        boolean is_admin
+        datetime created_at
+    }
+    
+    WORKSPACES {
+        int id PK
+        int user_id FK
+        string name
+        text description
+        datetime created_at
+    }
+    
+    YOUTUBE_VIDEOS {
+        int id PK
+        int user_id FK
+        int workspace_id FK
+        string video_id
+        string title
+        int duration_seconds
+        boolean is_indexed
+    }
+    
+    PDF_DOCUMENTS {
+        int id PK
+        int workspace_id FK
+        string filename
+        int file_size
+        string status
+    }
+    
+    CHAT_SESSIONS {
+        string id PK
+        int user_id FK
+        int workspace_id FK
+        string title
+        datetime created_at
+    }
+    
+    CHAT_MESSAGES {
+        int id PK
+        string session_id FK
+        string role
+        text text
+    }
+
+    STUDY_FLASHCARDS {
+        int id PK
+        int user_id FK
+        string source_type
+        text front_text
+        text back_text
+        int box_level
+        datetime next_review
+    }
+
+    CODE_PROJECTS {
+        int id PK
+        int user_id FK
+        string name
+        string language
+        string status
+    }

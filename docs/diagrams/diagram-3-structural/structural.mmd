@@ -1,0 +1,11 @@
+graph TD
+    classDef default fill:#e6e6e6,stroke:#333,stroke-width:1px,color:#000,shadow:true;
+
+    Auth[User Authentication] --- UI[User Dashboard]
+    UI --- Core[Deep Multimodal Retrieval<br>Summarization Chat Engine]
+    
+    Core --- DB[Metadata & Progress Storage]
+    Core --- AI[AI Models / LLaMA / Whisper]
+    Core --- Ingest[Multi-Modal Processor]
+    Core --- Code[Code Analyzer]
+    Core --- Study[Study Generator]
