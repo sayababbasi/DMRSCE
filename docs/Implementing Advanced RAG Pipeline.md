@@ -56,7 +56,7 @@ We are on the final test: **Citation-Aware QA Chain**. It is currently generatin
 
 ### Planner Response
 
-I've checked the background task—Test 4 (Context Compressor) has passed successfully! The LLM successfully compressed the chunk to remove irrelevant information.
+I've checked the background taskTest 4 (Context Compressor) has passed successfully! The LLM successfully compressed the chunk to remove irrelevant information.
 
 The process is currently running Test 5 (Citation-Aware QA Chain). Since generating tokens with the 8B parameter model purely on CPU can take a few minutes, I will let the system notify me automatically as soon as it completes, and report the final results to you!
 
@@ -257,7 +257,7 @@ Now the SummaryView and ChatInterface:
 
 ### Planner Response
 
-Last file — ChatInterface:
+Last file  ChatInterface:
 
 *Edited relevant file*
 
@@ -310,7 +310,7 @@ The `Youtube` icon was removed from `lucide-react` v1.21+. I replaced all 27 occ
 - [SummaryView.tsx](file:///d:/MY%20FYP/Project%20Code/DMRSCE-main/frontend/components/summary/SummaryView.tsx)
 - [ChatInterface.tsx](file:///d:/MY%20FYP/Project%20Code/DMRSCE-main/frontend/components/chat/ChatInterface.tsx)
 
-### 📋 Phase 3: Interactive Study Aids — Plan Ready
+### 📋 Phase 3: Interactive Study Aids  Plan Ready
 I've created the implementation plan for Phase 3 covering **Flashcards** (Leitner spaced repetition), **Adaptive MCQ Quizzes**, **Interactive Mind Maps** (`@xyflow/react`), and **Study Analytics**. Please review the plan and let me know if you'd like to proceed!
 
 ### Planner Response
@@ -321,7 +321,7 @@ The plan has been approved. Let me start executing Phase 3 immediately.
 
 ### Planner Response
 
-**Step 1: Database Models** — Adding 5 new models to `models.py`:
+**Step 1: Database Models**  Adding 5 new models to `models.py`:
 
 *Edited relevant file*
 

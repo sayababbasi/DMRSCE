@@ -1,4 +1,4 @@
-﻿# 18 — Quick Revision Notes (Read 1 Hour Before Viva)
+﻿# 18  Quick Revision Notes (Read 1 Hour Before Viva)
 
 ## Project Name
 DM-RSCE = Dynamic Multi-Modal Research Synthesis and Content Enrichment
@@ -8,7 +8,7 @@ DM-RSCE = Dynamic Multi-Modal Research Synthesis and Content Enrichment
 - Ask questions in natural language → AI answers with citations
 - Generate summaries, flashcards, quizzes, concept maps
 - Voice input (Whisper ASR) + voice output (MeloTTS)
-- All offline — no external cloud APIs
+- All offline  no external cloud APIs
 
 ## Tech Stack
 | Frontend | Next.js 15, TypeScript, Tailwind CSS, Framer Motion, Zustand |
@@ -50,8 +50,8 @@ Signup → bcrypt hash → DB store | Login → bcrypt verify → JWT sign → c
 - study_flashcards, quiz_sessions, quiz_questions, concept_nodes, concept_edges
 
 ## Qdrant Collections
-- pdf_documents (384-dim, cosine) — filtered by document_filename
-- youtube_transcripts (384-dim, cosine) — filtered by youtube_video_id
+- pdf_documents (384-dim, cosine)  filtered by document_filename
+- youtube_transcripts (384-dim, cosine)  filtered by youtube_video_id
 
 ## Algorithms
 - BM25Okapi: Lexical search (TF-IDF based)
@@ -97,13 +97,13 @@ Signup → bcrypt hash → DB store | Login → bcrypt verify → JWT sign → c
 - Max password length: 72 bytes (bcrypt limit)
 
 ## Common Exam Topics
-1. Why RAG over fine-tuning? — No expensive training, always uses latest documents, accurate citations
-2. Why dual database? — PostgreSQL for relational, Qdrant for vector search; each optimized for its purpose
-3. Why hybrid search? — BM25 for exact terms, dense for semantic; combined = better recall
-4. Privacy advantage — All models run locally, data never leaves machine
-5. Leitner vs regular flashcards — Spaced repetition scientifically proven to improve long-term retention
-6. HyDE advantage — Short query → long hypothetical answer → better semantic matching
-7. Cross-encoder advantage — Sees query+doc together → more accurate than bi-encoder similarity
+1. Why RAG over fine-tuning?  No expensive training, always uses latest documents, accurate citations
+2. Why dual database?  PostgreSQL for relational, Qdrant for vector search; each optimized for its purpose
+3. Why hybrid search?  BM25 for exact terms, dense for semantic; combined = better recall
+4. Privacy advantage  All models run locally, data never leaves machine
+5. Leitner vs regular flashcards  Spaced repetition scientifically proven to improve long-term retention
+6. HyDE advantage  Short query → long hypothetical answer → better semantic matching
+7. Cross-encoder advantage  Sees query+doc together → more accurate than bi-encoder similarity
 
 ## Exam-Ready 30-Second Project Description
 "DM-RSCE is an AI research assistant that lets users upload PDFs or YouTube URLs and ask questions in natural language. It uses a RAG pipeline with hybrid search combining Qdrant vector search and BM25 to retrieve relevant content, which is then fed to a locally-running Llama 3.1 8B model for answer generation. It also generates summaries and study aids like flashcards using the Leitner spaced repetition system and adaptive MCQ quizzes. All AI processing is done locally using GGUF quantized models, ensuring complete privacy."

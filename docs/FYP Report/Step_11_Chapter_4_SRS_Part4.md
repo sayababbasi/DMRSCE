@@ -51,6 +51,6 @@ To guarantee that the D-MRSCE software complies with the specified engineering r
 | **QoS-2** | Data Sovereignty | Inspection (I) | Network monitoring confirms zero outgoing HTTP requests to external LLM APIs during inference. |
 
 ## 4.5 Appendixes
-Comprehensive architectural diagrams mapping these system limits—including the Box-and-Line Diagram, Unified Modeling Language (UML) structural maps, and Data Flow Diagrams (DFDs)—are systematically detailed in Chapter 5 and appended in the formal **Appendices (Appendix A and B)** at the conclusion of this document.
+Comprehensive architectural diagrams mapping these system limitsincluding the Box-and-Line Diagram, Unified Modeling Language (UML) structural maps, and Data Flow Diagrams (DFDs)are systematically detailed in Chapter 5 and appended in the formal **Appendices (Appendix A and B)** at the conclusion of this document.
 
 <div style="page-break-after: always;"></div>

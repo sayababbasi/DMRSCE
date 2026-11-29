@@ -120,9 +120,8 @@ export const Sidebar = () => {
         }}
         transition={{ type: 'spring', damping: 26, stiffness: 220 }}
         // @ts-ignore
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-slate-900 border-r border-slate-800 text-slate-300 shadow-2xl ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-slate-900 border-r border-slate-800 text-slate-300 shadow-2xl ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
       >
         <div className="flex flex-col h-full">
           {/* Header */}
@@ -161,16 +160,14 @@ export const Sidebar = () => {
                   <button
                     key={item.id}
                     onClick={() => navigate(item.path)}
-                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-150 group ${
-                      active
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-150 group ${active
                         ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-950/30'
                         : 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-100'
-                    }`}
+                      }`}
                   >
                     <Icon
-                      className={`w-4 h-4 flex-shrink-0 ${
-                        active ? 'text-indigo-100' : 'text-slate-500 group-hover:text-slate-300'
-                      }`}
+                      className={`w-4 h-4 flex-shrink-0 ${active ? 'text-indigo-100' : 'text-slate-500 group-hover:text-slate-300'
+                        }`}
                     />
                     <span className="font-medium text-sm">{item.label}</span>
                   </button>
@@ -191,16 +188,14 @@ export const Sidebar = () => {
                   <button
                     key={item.id}
                     onClick={() => navigate(item.path)}
-                    className={`w-full flex items-center gap-3 px-3.5 py-2 rounded-xl transition-all duration-150 group ${
-                      active
+                    className={`w-full flex items-center gap-3 px-3.5 py-2 rounded-xl transition-all duration-150 group ${active
                         ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-950/30'
                         : 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-100'
-                    }`}
+                      }`}
                   >
                     <Icon
-                      className={`w-4 h-4 flex-shrink-0 ${
-                        active ? 'text-indigo-100' : 'text-slate-500 group-hover:text-slate-300'
-                      }`}
+                      className={`w-4 h-4 flex-shrink-0 ${active ? 'text-indigo-100' : 'text-slate-500 group-hover:text-slate-300'
+                        }`}
                     />
                     <span className="font-medium text-xs sm:text-sm">{item.label}</span>
                   </button>
@@ -208,7 +203,7 @@ export const Sidebar = () => {
               })}
             </div>
 
-            {/* Admin Panel — visible only for admin users */}
+            {/* Admin Panel  visible only for admin users */}
             {user?.is_admin && (
               <div className="space-y-1">
                 <p className="px-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2">
@@ -216,18 +211,16 @@ export const Sidebar = () => {
                 </p>
                 <button
                   onClick={() => navigate('/dashboard/admin')}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-150 group ${
-                    pathname === '/dashboard/admin'
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-150 group ${pathname === '/dashboard/admin'
                       ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-lg shadow-indigo-950/30'
                       : 'text-slate-400 hover:bg-slate-800/80 hover:text-slate-100'
-                  }`}
+                    }`}
                 >
                   <Shield
-                    className={`w-4 h-4 ${
-                      pathname === '/dashboard/admin'
+                    className={`w-4 h-4 ${pathname === '/dashboard/admin'
                         ? 'text-indigo-100'
                         : 'text-slate-500 group-hover:text-slate-300'
-                    }`}
+                      }`}
                   />
                   <span className="font-medium text-sm">Admin Panel</span>
                 </button>
@@ -252,9 +245,8 @@ export const Sidebar = () => {
                         <span className="text-xs font-semibold">Videos ({videoHistory.length})</span>
                       </div>
                       <ChevronDown
-                        className={`w-3.5 h-3.5 transition-transform ${
-                          historyOpen.youtube ? 'rotate-180' : ''
-                        }`}
+                        className={`w-3.5 h-3.5 transition-transform ${historyOpen.youtube ? 'rotate-180' : ''
+                          }`}
                       />
                     </button>
 
@@ -287,9 +279,8 @@ export const Sidebar = () => {
                         <span className="text-xs font-semibold">PDFs ({pdfHistory.length})</span>
                       </div>
                       <ChevronDown
-                        className={`w-3.5 h-3.5 transition-transform ${
-                          historyOpen.pdf ? 'rotate-180' : ''
-                        }`}
+                        className={`w-3.5 h-3.5 transition-transform ${historyOpen.pdf ? 'rotate-180' : ''
+                          }`}
                       />
                     </button>
 
@@ -347,8 +338,8 @@ export const Sidebar = () => {
                       {currentChatContext.videoId
                         ? 'Video Chat Active'
                         : currentChatContext.codeId
-                        ? 'Code Review Active'
-                        : 'PDF Chat Active'}
+                          ? 'Code Review Active'
+                          : 'PDF Chat Active'}
                     </span>
                   </div>
                   <button

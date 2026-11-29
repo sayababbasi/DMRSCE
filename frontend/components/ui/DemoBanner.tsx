@@ -8,7 +8,7 @@ interface DemoBannerProps {
 }
 
 export const DemoBanner: React.FC<DemoBannerProps> = ({
-  title = 'UI Preview Mode — No Real Billing',
+  title = 'UI Preview Mode  No Real Billing',
   message = 'Subscription tiers, usage quotas, payment previews, and sample invoices on this page are frontend-only demonstrations. No payment gateway is connected and no real charges occur.',
   className = '',
 }) => (

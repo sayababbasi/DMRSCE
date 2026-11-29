@@ -1,4 +1,4 @@
-﻿# 09 — API Documentation
+﻿# 09  API Documentation
 
 ## Base URL
 - Development: `http://localhost:8000`
@@ -86,7 +86,7 @@ Get current authenticated user info.
 ---
 
 ### POST `/api/auth/logout`
-Logout (client-side — clears cookies).
+Logout (client-side  clears cookies).
 
 **Response:** `{"message": "Logged out successfully"}`
 

@@ -516,7 +516,7 @@ class SummarizationEngine:
                     if point and len(point) > 10:
                         key_points.append(point)
             # Check for dash-separated points (sometimes used)
-            elif found_first_bullet and line.startswith('—') or line.startswith('–'):
+            elif found_first_bullet and line.startswith('') or line.startswith('–'):
                 point = line[1:].strip()
                 point = ' '.join(point.split())
                 if point and len(point) > 10:

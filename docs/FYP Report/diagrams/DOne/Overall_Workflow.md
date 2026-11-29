@@ -1,6 +1,6 @@
 # Overall Workflow of the Deep Multimodal Retrieval Summarization Chat Engine (D-MRSCE)
 
-The overall workflow of the D-MRSCE system is governed by its overarching architectural design, structured as a sequential data pipeline. This workflow efficiently manages the flow of complex, unstructured multimodal data through a series of deterministic transformations—from raw ingestion to mathematical vectorization, retrieval, and final hallucination-free generation.
+The overall workflow of the D-MRSCE system is governed by its overarching architectural design, structured as a sequential data pipeline. This workflow efficiently manages the flow of complex, unstructured multimodal data through a series of deterministic transformationsfrom raw ingestion to mathematical vectorization, retrieval, and final hallucination-free generation.
 
 ## Overall Workflow Model
 

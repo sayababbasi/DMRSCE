@@ -1,6 +1,6 @@
 ﻿# DOCUMENTATION INDEX
 
-## DM-RSCE — Complete Project Documentation for Viva Preparation
+## DM-RSCE  Complete Project Documentation for Viva Preparation
 
 Read in this order for best understanding:
 

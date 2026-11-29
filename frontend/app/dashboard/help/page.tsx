@@ -36,7 +36,7 @@ export default function HelpPage() {
       toast.error('Please fill in both subject and description');
       return;
     }
-    toast.success('Demo support preview submitted (UI only — no external ticket sent)');
+    toast.success('Demo support preview submitted (UI only  no external ticket sent)');
     setTicketSubject('');
     setTicketMessage('');
   };

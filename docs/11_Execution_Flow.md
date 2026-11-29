@@ -1,4 +1,4 @@
-﻿# 11 — Execution Flow
+﻿# 11  Execution Flow
 
 ## Application Startup
 
@@ -7,7 +7,7 @@ python main.py
        ↓
 Load .env file (tries multiple encodings: utf-8, utf-8-sig, utf-16...)
        ↓
-static_ffmpeg.add_paths() — makes FFmpeg available system-wide
+static_ffmpeg.add_paths()  makes FFmpeg available system-wide
        ↓
 FastAPI app created with lifespan context manager
        ↓
@@ -252,9 +252,9 @@ def get_embedder():
 ```
 
 Same pattern for:
-- `get_llama_model()` — Llama 3.1
-- `get_rag_engine()` — RAG retrieval engine
-- `get_qa_chain()` — Q&A chain
-- `get_melo_tts()` — MeloTTS
+- `get_llama_model()`  Llama 3.1
+- `get_rag_engine()`  RAG retrieval engine
+- `get_qa_chain()`  Q&A chain
+- `get_melo_tts()`  MeloTTS
 
 **Thread Safety:** Llama model uses `threading.Lock()` to prevent concurrent access during generation.

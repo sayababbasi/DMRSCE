@@ -184,7 +184,7 @@ export default function LandingPage() {
               </h1>
 
               <p className="text-lg sm:text-xl text-slate-600 mb-8 leading-relaxed max-w-xl">
-                Unlock insights in seconds. Chat with PDFs and YouTube lectures, generate multi-depth summaries, review code, and master topics with spaced repetition — powered by local LLMs.
+                Unlock insights in seconds. Chat with PDFs and YouTube lectures, generate multi-depth summaries, review code, and master topics with spaced repetition  powered by local LLMs.
               </p>
 
               <div className="flex flex-col sm:flex-row gap-3.5 mb-8">

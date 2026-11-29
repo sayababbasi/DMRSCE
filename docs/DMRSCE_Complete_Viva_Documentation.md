@@ -1,5 +1,5 @@
 ﻿---
-title: "DM-RSCE — Complete Viva Preparation Documentation"
+title: "DM-RSCE  Complete Viva Preparation Documentation"
 author: "Final Year Project"
 date: "2026-07-14"
 ---
@@ -33,26 +33,26 @@ This document consolidates all project documentation for viva preparation.
 
 ---
 
-# 00 — Project Overview
+# 00  Project Overview
 
 ## Project Name
-**DM-RSCE** — *Dynamic Multi-Modal Research Synthesis and Content Enrichment*
+**DM-RSCE**  *Dynamic Multi-Modal Research Synthesis and Content Enrichment*
 
 ---
 
 ## Purpose (One Line)
-DM-RSCE is an AI-powered, fully offline research assistant that lets users chat with PDFs and YouTube videos using local Large Language Models (LLMs), generate summaries, create study aids, and interact via voice — all without sending data to any external cloud service.
+DM-RSCE is an AI-powered, fully offline research assistant that lets users chat with PDFs and YouTube videos using local Large Language Models (LLMs), generate summaries, create study aids, and interact via voice  all without sending data to any external cloud service.
 
 ---
 
 ## Problem Statement
 
 Students, researchers, and professionals face several challenges:
-1. **Information overload** — PDFs and lecture videos contain vast knowledge that takes hours to read/watch.
-2. **No intelligent search** — Traditional keyword search misses semantic meaning.
-3. **Privacy concerns** — Cloud AI tools (ChatGPT, Gemini) send documents to external servers.
-4. **Passive learning** — No interactive tools to test understanding of uploaded content.
-5. **Accessibility barriers** — Multilingual content (English/Urdu) is hard to process uniformly.
+1. **Information overload**  PDFs and lecture videos contain vast knowledge that takes hours to read/watch.
+2. **No intelligent search**  Traditional keyword search misses semantic meaning.
+3. **Privacy concerns**  Cloud AI tools (ChatGPT, Gemini) send documents to external servers.
+4. **Passive learning**  No interactive tools to test understanding of uploaded content.
+5. **Accessibility barriers**  Multilingual content (English/Urdu) is hard to process uniformly.
 
 ---
 
@@ -65,7 +65,7 @@ Students, researchers, and professionals face several challenges:
 | 3 | Implement Whisper ASR for YouTube audio transcription |
 | 4 | Implement MeloTTS for text-to-speech output |
 | 5 | Build hybrid search (dense vector + BM25 sparse) for better retrieval |
-| 6 | Add study aids — flashcards (Leitner system), MCQ quizzes, concept maps |
+| 6 | Add study aids  flashcards (Leitner system), MCQ quizzes, concept maps |
 | 7 | Provide a workspace system to group documents and videos together |
 | 8 | Expose everything through a clean Next.js frontend |
 
@@ -124,14 +124,14 @@ Students, researchers, and professionals face several challenges:
 
 | Decision | Reason |
 |----------|--------|
-| Local LLM (GGUF) | Privacy — user data never leaves the machine |
+| Local LLM (GGUF) | Privacy  user data never leaves the machine |
 | Qdrant vector DB | Fast approximate nearest neighbor search for embeddings |
 | PostgreSQL | Reliable relational storage for users, history, sessions |
-| Hybrid Search (BM25 + Dense) | BM25 catches exact keyword matches; dense catches semantic meaning — combined gives best recall |
+| Hybrid Search (BM25 + Dense) | BM25 catches exact keyword matches; dense catches semantic meaning  combined gives best recall |
 | HyDE | Transforms short user query into a full hypothetical answer for better embedding match |
 | Cross-Encoder Reranking | More accurate scoring than bi-encoder after initial retrieval |
 | Leitner System | Scientifically proven spaced repetition for memory retention |
-| JWT (not sessions) | Stateless authentication — scalable, no server-side session store needed |
+| JWT (not sessions) | Stateless authentication  scalable, no server-side session store needed |
 | FastAPI | Async support, automatic OpenAPI docs, Pydantic validation |
 | Next.js App Router | Server-side rendering, file-based routing, TypeScript by default |
 
@@ -367,7 +367,7 @@ data/
 ---
 
 
-# 04 — Function Reference
+# 04  Function Reference
 
 ## backend/main.py
 
@@ -729,12 +729,12 @@ data/
 ---
 
 
-# 08 — Database Documentation
+# 08  Database Documentation
 
 ## Overview
 DM-RSCE uses two databases:
-1. **PostgreSQL** — Relational database for all structured data (users, documents, history, study aids)
-2. **Qdrant** — Vector database for semantic similarity search (PDF chunks and YouTube transcript chunks)
+1. **PostgreSQL**  Relational database for all structured data (users, documents, history, study aids)
+2. **Qdrant**  Vector database for semantic similarity search (PDF chunks and YouTube transcript chunks)
 
 ---
 
@@ -836,7 +836,7 @@ Metadata and processing state of each YouTube video per user.
 | transcription_model | String(100) | Whisper model size used |
 | chunk_strategy | String(50) | Chunking strategy name |
 
-**Unique Constraint:** `(user_id, video_id)` — same video can't be added twice by same user.
+**Unique Constraint:** `(user_id, video_id)`  same video can't be added twice by same user.
 
 ---
 
@@ -893,7 +893,7 @@ Uploaded and processed PDF files.
 |--------|------|-------------|
 | id | Integer PK | Auto-increment |
 | workspace_id | Integer FK | Optional workspace |
-| filename | String(255) | UNIQUE — filename as stored |
+| filename | String(255) | UNIQUE  filename as stored |
 | file_path | String(500) | Absolute path to file |
 | file_size | Integer | File size in bytes |
 | total_pages | Integer | PDF page count |
@@ -1026,21 +1026,21 @@ Relationships between concept nodes.
 - **Vector size:** 384 dimensions
 - **Distance metric:** Cosine similarity
 - **Payload fields stored per point:**
-  - `text` — chunk text content
-  - `document_filename` — filename for filtering
-  - `document_id` — PostgreSQL document ID
-  - `chunk_index` — position in document
-  - `chunk_id` — UUID matching PostgreSQL chunk_id
+  - `text`  chunk text content
+  - `document_filename`  filename for filtering
+  - `document_id`  PostgreSQL document ID
+  - `chunk_index`  position in document
+  - `chunk_id`  UUID matching PostgreSQL chunk_id
 
 ### Collection: `youtube_transcripts`
 - **Vector size:** 384 dimensions
 - **Payload fields:**
-  - `text` — chunk text
-  - `youtube_video_id` — YouTube 11-char ID (for filtering)
-  - `video_id` — PostgreSQL video ID
-  - `start_time / end_time / duration` — temporal info
-  - `chunk_index` — position
-  - `chunk_uid` — unique chunk ID
+  - `text`  chunk text
+  - `youtube_video_id`  YouTube 11-char ID (for filtering)
+  - `video_id`  PostgreSQL video ID
+  - `start_time / end_time / duration`  temporal info
+  - `chunk_index`  position
+  - `chunk_uid`  unique chunk ID
 
 ### Why Two Separate Collections?
 PDFs and YouTube videos have different metadata structures (page numbers vs. timestamps), making separate collections cleaner for filtering.
@@ -1089,7 +1089,7 @@ quiz_sessions (1) ── (N) quiz_questions
 ---
 
 
-# 09 — API Documentation
+# 09  API Documentation
 
 ## Base URL
 - Development: `http://localhost:8000`
@@ -1177,7 +1177,7 @@ Get current authenticated user info.
 ---
 
 ### POST `/api/auth/logout`
-Logout (client-side — clears cookies).
+Logout (client-side  clears cookies).
 
 **Response:** `{"message": "Logged out successfully"}`
 
@@ -1631,7 +1631,7 @@ All errors follow this format:
 ---
 
 
-# 10 — Authentication & Security
+# 10  Authentication & Security
 
 ## Overview
 DM-RSCE uses **JWT (JSON Web Tokens)** for stateless authentication. The token is:
@@ -1673,10 +1673,10 @@ Return: { message, username, email }
 ```
 
 **Why bcrypt?**
-- Bcrypt is one-way — passwords cannot be reversed
+- Bcrypt is one-way  passwords cannot be reversed
 - It automatically includes a random salt
 - Has adjustable cost factor (default 12 rounds)
-- Maximum input is 72 bytes (bcrypt limitation — enforced in code)
+- Maximum input is 72 bytes (bcrypt limitation  enforced in code)
 
 ---
 
@@ -1786,7 +1786,7 @@ payload = jwt.decode(
 
 ## Logout Flow
 
-The backend `/api/auth/logout` just returns a success message. The real logout happens on the **frontend** — it deletes the `access_token` cookie.
+The backend `/api/auth/logout` just returns a success message. The real logout happens on the **frontend**  it deletes the `access_token` cookie.
 
 ```javascript
 // Frontend logout
@@ -1794,7 +1794,7 @@ document.cookie = "access_token=;expires=Thu, 01 Jan 1970 00:00:00 UTC;path=/;"
 ```
 
 **Why stateless logout?**
-No server-side session store needed. The token becomes invalid after its expiry time. This is a trade-off in JWT design — tokens cannot be truly "invalidated" before expiry without a token blacklist.
+No server-side session store needed. The token becomes invalid after its expiry time. This is a trade-off in JWT design  tokens cannot be truly "invalidated" before expiry without a token blacklist.
 
 ---
 
@@ -1864,7 +1864,7 @@ The Axios response interceptor in `api.ts` automatically:
 ---
 
 
-# 11 — Execution Flow
+# 11  Execution Flow
 
 ## Application Startup
 
@@ -1873,7 +1873,7 @@ python main.py
        ↓
 Load .env file (tries multiple encodings: utf-8, utf-8-sig, utf-16...)
        ↓
-static_ffmpeg.add_paths() — makes FFmpeg available system-wide
+static_ffmpeg.add_paths()  makes FFmpeg available system-wide
        ↓
 FastAPI app created with lifespan context manager
        ↓
@@ -2118,10 +2118,10 @@ def get_embedder():
 ```
 
 Same pattern for:
-- `get_llama_model()` — Llama 3.1
-- `get_rag_engine()` — RAG retrieval engine
-- `get_qa_chain()` — Q&A chain
-- `get_melo_tts()` — MeloTTS
+- `get_llama_model()`  Llama 3.1
+- `get_rag_engine()`  RAG retrieval engine
+- `get_qa_chain()`  Q&A chain
+- `get_melo_tts()`  MeloTTS
 
 **Thread Safety:** Llama model uses `threading.Lock()` to prevent concurrent access during generation.
 
@@ -2880,18 +2880,18 @@ Allows Node.js to use up to 4GB RAM (prevents OOM during Next.js build with AI-h
 ---
 
 
-# 16 — Viva Questions Part 1
+# 16  Viva Questions Part 1
 
 ## SECTION 1: Basic Questions
 
 **Q1. What does DM-RSCE stand for?**
-A: Dynamic Multi-Modal Research Synthesis and Content Enrichment. An AI-powered research assistant that processes PDFs and YouTube videos with Q&A, summarization, and study aids — all offline.
+A: Dynamic Multi-Modal Research Synthesis and Content Enrichment. An AI-powered research assistant that processes PDFs and YouTube videos with Q&A, summarization, and study aids  all offline.
 
 **Q2. What problem does your project solve?**
-A: Students spend hours reading PDFs or watching videos. DM-RSCE lets users ask questions in natural language and get accurate answers with citations, summaries, and AI study materials — without sending data to any cloud.
+A: Students spend hours reading PDFs or watching videos. DM-RSCE lets users ask questions in natural language and get accurate answers with citations, summaries, and AI study materials  without sending data to any cloud.
 
 **Q3. What is RAG?**
-A: Retrieval-Augmented Generation. Instead of relying on LLM training data alone, RAG RETRIEVES relevant document chunks first, then generates an answer grounded in that specific context — ensuring accuracy and citations.
+A: Retrieval-Augmented Generation. Instead of relying on LLM training data alone, RAG RETRIEVES relevant document chunks first, then generates an answer grounded in that specific context  ensuring accuracy and citations.
 
 **Q4. What is a Vector Database? Why Qdrant?**
 A: A vector database stores text embeddings (numerical vectors) and finds similar vectors efficiently using ANN algorithms. Qdrant chosen for: open-source, local deployment, payload filtering (by document_id/video_id), and HNSW-based fast search.
@@ -2903,7 +2903,7 @@ A: Numerical representations of text (e.g., 384 floats). Semantically similar se
 A: Meta Llama 3.1 8B Instruct in GGUF Q4_K_M format (~4.5GB). Run locally for: privacy (data never leaves machine), no API costs, offline capability, CPU inference via llama-cpp-python.
 
 **Q7. What is GGUF format?**
-A: GPT-Generated Unified Format for quantized LLM models. Quantization reduces precision (float32 to 4-bit) to shrink size and speed up CPU inference. Q4_K_M = 4-bit K-means quantization — good balance of speed and quality.
+A: GPT-Generated Unified Format for quantized LLM models. Quantization reduces precision (float32 to 4-bit) to shrink size and speed up CPU inference. Q4_K_M = 4-bit K-means quantization  good balance of speed and quality.
 
 **Q8. What is Whisper?**
 A: OpenAI speech recognition model trained on 680K hours of multilingual audio. Uses Transformer encoder-decoder architecture. Audio → mel spectrograms → encoder → decoder → text tokens. Auto-detects language, handles accents.
@@ -2912,7 +2912,7 @@ A: OpenAI speech recognition model trained on 680K hours of multilingual audio. 
 A: Text-to-speech model by MyShell AI. Uses VITS (Variational Inference with adversarial learning for end-to-end TTS) architecture. Multi-speaker English VCTK model produces natural-sounding audio.
 
 **Q10. What is BM25?**
-A: Best Match 25 — lexical ranking algorithm based on term frequency and inverse document frequency. Catches exact keyword matches that semantic search misses. Combined with vector search = hybrid search for better recall.
+A: Best Match 25  lexical ranking algorithm based on term frequency and inverse document frequency. Catches exact keyword matches that semantic search misses. Combined with vector search = hybrid search for better recall.
 ## SECTION 2: Intermediate Technical Questions
 
 **Q11. What is Reciprocal Rank Fusion (RRF)?**
@@ -2922,7 +2922,7 @@ A: Merges multiple ranked lists. Formula: RRF(d) = sum(1/(k+rank_of_d)) where k=
 A: Hypothetical Document Embeddings. LLM generates a hypothetical answer to the query, that answer is embedded (not the query itself). The hypothesis is longer and domain-specific, matching relevant chunks better.
 
 **Q13. Cross-Encoder vs Bi-Encoder?**
-A: Bi-encoder encodes query and doc separately — fast (pre-computed), less accurate. Cross-encoder takes query+doc concatenated as input — slower but much more accurate. We use cross-encoder/ms-marco-MiniLM-L-6-v2 to rerank top 20 results.
+A: Bi-encoder encodes query and doc separately  fast (pre-computed), less accurate. Cross-encoder takes query+doc concatenated as input  slower but much more accurate. We use cross-encoder/ms-marco-MiniLM-L-6-v2 to rerank top 20 results.
 
 **Q14. How does Leitner Spaced Repetition work?**
 A: 5 boxes with intervals: Box1=1day, Box2=3days, Box3=7days, Box4=14days, Box5=30days. Correct answer: box_level++ (max 5), review pushed out. Wrong answer: box_level=1, review tomorrow.
@@ -2943,12 +2943,12 @@ A: threading.Lock() (_model_lock) acquired before model() call and released afte
 A: asyncio.get_event_loop().run_in_executor(ThreadPoolExecutor) runs Whisper in a separate thread. The event loop continues handling other requests. 3600s timeout prevents hung transcriptions.
 
 **Q20. Why Singleton pattern for ML models?**
-A: Loading takes 10-60 seconds, uses GBs of RAM. Singleton loads once and reuses. Without it, every API call would reload from disk — unusably slow.
+A: Loading takes 10-60 seconds, uses GBs of RAM. Singleton loads once and reuses. Without it, every API call would reload from disk  unusably slow.
 
 ## SECTION 3: Advanced Questions
 
 **Q21. Explain the composite unique constraint on youtube_videos.**
-A: UNIQUE(user_id, video_id) — same YouTube video can be added by multiple users (so video_id alone cannot be unique), but one user cannot add the same video twice.
+A: UNIQUE(user_id, video_id)  same YouTube video can be added by multiple users (so video_id alone cannot be unique), but one user cannot add the same video twice.
 
 **Q22. What is JSONB in PostgreSQL?**
 A: Binary JSON type. Faster than JSON (binary storage), supports indexing on JSON keys, allows operators like -> (get key) and @> (containment). Used for sources, key_points, options arrays.
@@ -2957,7 +2957,7 @@ A: Binary JSON type. Faster than JSON (binary storage), supports indexing on JSO
 A: When parent is deleted, all child records delete automatically. delete-orphan cleans up children without parents. Example: deleting User deletes all their videos, workspaces, history.
 
 **Q24. What is HNSW used by Qdrant?**
-A: Hierarchical Navigable Small World — graph-based ANN algorithm. Multi-layer graph where upper layers have long-range connections, lower layers have local ones. O(log N) search with >95% recall.
+A: Hierarchical Navigable Small World  graph-based ANN algorithm. Multi-layer graph where upper layers have long-range connections, lower layers have local ones. O(log N) search with >95% recall.
 
 **Q25. What design patterns are used?**
 A: Singleton (ML models), Repository (crud_pdf.py), Dependency Injection (FastAPI Depends), Strategy (different chunking for PDF vs YouTube), Factory (get_embedder() etc.), Pipeline (YouTube processing), Context Object (AppContext React).
@@ -2981,21 +2981,21 @@ A: If LLM_OFFLINE_MODE=true, raises FileNotFoundError with clear message. If fal
 
 **Q31. What does yt-dlp do?**  A: Downloads YouTube audio (best quality MP3/M4A). Handles age restrictions, various URL formats, extracts metadata.
 **Q32. What does PyMuPDF (fitz) do?**  A: Opens PDFs, extracts text/images/metadata per page.
-**Q33. What is librosa?**  A: Audio analysis library — loads audio at specified sample rates.
+**Q33. What is librosa?**  A: Audio analysis library  loads audio at specified sample rates.
 **Q34. What is pydantic?**  A: Data validation library. FastAPI uses it to validate request/response JSON schemas automatically.
 **Q35. What is uvicorn?**  A: ASGI server that runs FastAPI (like Gunicorn for WSGI apps).
 **Q36. What is static_ffmpeg?**  A: Python package that bundles FFmpeg binary and adds it to PATH automatically.
 **Q37. What is loguru?**  A: Python logging with better formatting and simpler API than standard logging.
-**Q38. What is peft?**  A: Parameter-Efficient Fine-Tuning — for LoRA adapter support (commented out, planned for future).
-**Q39. What is @monaco-editor/react?**  A: Monaco code editor (VS Code editor) embedded in React — used for code review feature.
+**Q38. What is peft?**  A: Parameter-Efficient Fine-Tuning  for LoRA adapter support (commented out, planned for future).
+**Q39. What is @monaco-editor/react?**  A: Monaco code editor (VS Code editor) embedded in React  used for code review feature.
 **Q40. What is canvas-confetti?**  A: Confetti animation effects shown when quiz score is high.
 
 ## SECTION 5: Performance & Security
 
-**Q41. Biggest performance bottleneck?**  A: LLM inference on CPU — 2-8 minutes for 400 tokens. GPU (n_gpu_layers > 0) would reduce to seconds.
+**Q41. Biggest performance bottleneck?**  A: LLM inference on CPU  2-8 minutes for 400 tokens. GPU (n_gpu_layers > 0) would reduce to seconds.
 **Q42. How is memory efficiency maintained for embeddings?**  A: Process in batches of 32, gc.collect() after each batch, torch.set_num_threads(1) during loading, safetensors format, memory-mapped loading.
 **Q43. RAG cache strategy?**  A: In-memory dict, max 100 entries. Key = MD5 hash of (query, video_id, doc_id, workspace_id, top_k). FIFO eviction when full.
-**Q44. SQL injection protection?**  A: SQLAlchemy ORM uses parameterized queries — user input never interpolated into SQL strings directly.
+**Q44. SQL injection protection?**  A: SQLAlchemy ORM uses parameterized queries  user input never interpolated into SQL strings directly.
 **Q45. Why not store JWT in localStorage?**  A: localStorage vulnerable to XSS. Cookies with HttpOnly flag (should be set in production) cannot be read by JavaScript.
 
 ## SECTION 6: Code Review Feature
@@ -3014,7 +3014,7 @@ A: RAG engine receives workspace_id. Queries all PDFs and videos in that workspa
 ## SECTION 8: Model Architecture
 
 **Q49. Describe the embedding model architecture.**
-A: paraphrase-multilingual-MiniLM-L12-v2 — 12-layer MiniLM Transformer, 384 output dimensions. Trained on paraphrase mining in 50+ languages. Input: any text, output: 384-dim normalized vector.
+A: paraphrase-multilingual-MiniLM-L12-v2  12-layer MiniLM Transformer, 384 output dimensions. Trained on paraphrase mining in 50+ languages. Input: any text, output: 384-dim normalized vector.
 
 **Q50. Describe Llama 3.1 8B architecture.**
 A: 8 billion parameter decoder-only Transformer. Rotary Position Embeddings (RoPE), Grouped Query Attention (GQA), SwiGLU activations. Fine-tuned for instruction following. Q4_K_M quantization reduces to ~4.5GB from original 16GB.
@@ -3187,7 +3187,7 @@ Thread pool:
 ---
 
 
-# 18 — Quick Revision Notes (Read 1 Hour Before Viva)
+# 18  Quick Revision Notes (Read 1 Hour Before Viva)
 
 ## Project Name
 DM-RSCE = Dynamic Multi-Modal Research Synthesis and Content Enrichment
@@ -3197,7 +3197,7 @@ DM-RSCE = Dynamic Multi-Modal Research Synthesis and Content Enrichment
 - Ask questions in natural language → AI answers with citations
 - Generate summaries, flashcards, quizzes, concept maps
 - Voice input (Whisper ASR) + voice output (MeloTTS)
-- All offline — no external cloud APIs
+- All offline  no external cloud APIs
 
 ## Tech Stack
 | Frontend | Next.js 15, TypeScript, Tailwind CSS, Framer Motion, Zustand |
@@ -3239,8 +3239,8 @@ Signup → bcrypt hash → DB store | Login → bcrypt verify → JWT sign → c
 - study_flashcards, quiz_sessions, quiz_questions, concept_nodes, concept_edges
 
 ## Qdrant Collections
-- pdf_documents (384-dim, cosine) — filtered by document_filename
-- youtube_transcripts (384-dim, cosine) — filtered by youtube_video_id
+- pdf_documents (384-dim, cosine)  filtered by document_filename
+- youtube_transcripts (384-dim, cosine)  filtered by youtube_video_id
 
 ## Algorithms
 - BM25Okapi: Lexical search (TF-IDF based)
@@ -3286,13 +3286,13 @@ Signup → bcrypt hash → DB store | Login → bcrypt verify → JWT sign → c
 - Max password length: 72 bytes (bcrypt limit)
 
 ## Common Exam Topics
-1. Why RAG over fine-tuning? — No expensive training, always uses latest documents, accurate citations
-2. Why dual database? — PostgreSQL for relational, Qdrant for vector search; each optimized for its purpose
-3. Why hybrid search? — BM25 for exact terms, dense for semantic; combined = better recall
-4. Privacy advantage — All models run locally, data never leaves machine
-5. Leitner vs regular flashcards — Spaced repetition scientifically proven to improve long-term retention
-6. HyDE advantage — Short query → long hypothetical answer → better semantic matching
-7. Cross-encoder advantage — Sees query+doc together → more accurate than bi-encoder similarity
+1. Why RAG over fine-tuning?  No expensive training, always uses latest documents, accurate citations
+2. Why dual database?  PostgreSQL for relational, Qdrant for vector search; each optimized for its purpose
+3. Why hybrid search?  BM25 for exact terms, dense for semantic; combined = better recall
+4. Privacy advantage  All models run locally, data never leaves machine
+5. Leitner vs regular flashcards  Spaced repetition scientifically proven to improve long-term retention
+6. HyDE advantage  Short query → long hypothetical answer → better semantic matching
+7. Cross-encoder advantage  Sees query+doc together → more accurate than bi-encoder similarity
 
 ## Exam-Ready 30-Second Project Description
 "DM-RSCE is an AI research assistant that lets users upload PDFs or YouTube URLs and ask questions in natural language. It uses a RAG pipeline with hybrid search combining Qdrant vector search and BM25 to retrieve relevant content, which is then fed to a locally-running Llama 3.1 8B model for answer generation. It also generates summaries and study aids like flashcards using the Leitner spaced repetition system and adaptive MCQ quizzes. All AI processing is done locally using GGUF quantized models, ensuring complete privacy."

@@ -59,11 +59,10 @@ export const HeroProductPreview: React.FC = () => {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
-                  active
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${active
                     ? 'bg-indigo-600 text-white shadow-sm'
                     : 'bg-white text-slate-600 border border-slate-200 hover:border-indigo-200 hover:text-indigo-600'
-                }`}
+                  }`}
               >
                 <Icon className="w-3.5 h-3.5" />
                 {tab.label}
@@ -135,7 +134,7 @@ export const HeroProductPreview: React.FC = () => {
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-bold text-slate-900 truncate">
-                    Stanford CS229 — Lecture 7: Transformers & Retrieval
+                    Stanford CS229  Lecture 7: Transformers & Retrieval
                   </p>
                   <p className="text-[11px] text-rose-700">Whisper Transcribed · 54:18 · 68 segments</p>
                 </div>
@@ -145,11 +144,10 @@ export const HeroProductPreview: React.FC = () => {
                 {['Short', 'Medium', 'Detailed'].map((mode, idx) => (
                   <div
                     key={mode}
-                    className={`p-2.5 rounded-xl border text-center ${
-                      idx === 1
+                    className={`p-2.5 rounded-xl border text-center ${idx === 1
                         ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
                         : 'bg-white border-slate-200 text-slate-600'
-                    }`}
+                      }`}
                   >
                     <p className="text-xs font-bold">{mode}</p>
                     <p className="text-[10px] opacity-75">Summary Mode</p>

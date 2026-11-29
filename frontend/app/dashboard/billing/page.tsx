@@ -95,7 +95,7 @@ export default function BillingPage() {
       </div>
 
       <DemoBanner
-        title="Demo Billing Center — UI Preview Only"
+        title="Demo Billing Center  UI Preview Only"
         message="All card details, pricing amounts, and invoice records on this page are static or local UI demonstrations. No payment processor or billing API is connected."
       />
 
@@ -234,7 +234,7 @@ export default function BillingPage() {
         isOpen={editCardOpen}
         onClose={() => setEditCardOpen(false)}
         title="Edit Demo Payment Preview"
-        subtitle="UI Simulation Only — Never enter real credit or debit card numbers"
+        subtitle="UI Simulation Only  Never enter real credit or debit card numbers"
         size="sm"
       >
         <form onSubmit={handleSaveDemoCard} className="space-y-4">
@@ -287,7 +287,7 @@ export default function BillingPage() {
         isOpen={!!selectedInvoice}
         onClose={() => setSelectedInvoice(null)}
         title="Sample Invoice Preview"
-        subtitle="Demonstration record — no real transaction occurred"
+        subtitle="Demonstration record  no real transaction occurred"
         size="sm"
       >
         {selectedInvoice && (

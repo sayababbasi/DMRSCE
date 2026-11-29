@@ -189,7 +189,7 @@ sequenceDiagram
 - **Variable Summary Depths:** Request "Short", "Medium", or "Detailed" summaries.
 - **Follow-up Q&A:** Once summarized, you can ask specific questions about the video content.
 **Speaker Notes:**
-"The video analysis goes beyond simple transcription. Because Whisper is multi-lingual, you can summarize foreign-language lectures. You can customize the depth of the summary, and most importantly, you can treat the transcript just like a PDF—asking follow-up questions about specific parts of the video."
+"The video analysis goes beyond simple transcription. Because Whisper is multi-lingual, you can summarize foreign-language lectures. You can customize the depth of the summary, and most importantly, you can treat the transcript just like a PDFasking follow-up questions about specific parts of the video."
 
 ---
 

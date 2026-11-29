@@ -1,6 +1,6 @@
 # FYP-DMRSCE Final Presentation
 > **Dynamic Multi-Modal Research Synthesis & Content Enrichment**  
-> Final Year Project — BSCS 2026
+> Final Year Project  BSCS 2026
 
 ---
 
@@ -16,7 +16,7 @@
 | 6 | [8-Step RAG Pipeline](#slide-6--8-step-rag-pipeline) |
 | 7 | [Technology Stack](#slide-7--technology-stack) |
 | 8 | [New Features & Innovations](#slide-8--new-features--innovations) |
-| 9 | [RAG Pipeline — Deep Dive](#slide-9--rag-pipeline--deep-dive) |
+| 9 | [RAG Pipeline  Deep Dive](#slide-9--rag-pipeline--deep-dive) |
 | 10 | [Study Module](#slide-10--study-module) |
 | 11 | [Speech Module (ASR + TTS)](#slide-11--speech-module-asr--tts) |
 | 12 | [Implementation Details](#slide-12--implementation-details) |
@@ -24,24 +24,24 @@
 
 ---
 
-## Slide 1 — Introduction
+## Slide 1  Introduction
 > *Slide 1 of 13 · Title / Intro*
 
 # DM-RSCE
 ## Dynamic Multi-Modal Research Synthesis & Content Enrichment
 
 > An AI-powered, fully offline research assistant that lets users chat with PDFs & YouTube videos
-> using local Large Language Models — **no cloud, no data leaks, complete privacy.**
+> using local Large Language Models  **no cloud, no data leaks, complete privacy.**
 
 ---
 
 | Icon | Highlight |
 |------|-----------|
-| 🔒 | **100% Offline / Private** — all AI runs on your machine |
-| 🧠 | **Llama 3.1 8B LLM** — local GGUF inference (Q4_K_M) |
-| 📄 | **PDF + YouTube Q&A** — natural language search over content |
-| 🎙️ | **Voice In / Voice Out** — Whisper ASR + MeloTTS |
-| 📚 | **Smart Study Aids** — Flashcards, Quizzes, Concept Maps |
+| 🔒 | **100% Offline / Private**  all AI runs on your machine |
+| 🧠 | **Llama 3.1 8B LLM**  local GGUF inference (Q4_K_M) |
+| 📄 | **PDF + YouTube Q&A**  natural language search over content |
+| 🎙️ | **Voice In / Voice Out**  Whisper ASR + MeloTTS |
+| 📚 | **Smart Study Aids**  Flashcards, Quizzes, Concept Maps |
 
 ---
 
@@ -49,7 +49,7 @@
 
 ---
 
-## Slide 2 — Problem Statement
+## Slide 2  Problem Statement
 > *Slide 2 of 13 · Why does DM-RSCE need to exist?*
 
 ### What problems are students & researchers facing?
@@ -63,10 +63,10 @@
 > Traditional keyword search misses semantic meaning. Users receive irrelevant results when the exact keywords don't appear in the document.
 
 ### 03 · Privacy Concerns
-> Cloud AI tools such as ChatGPT and Gemini upload your private documents and research to external servers — a major concern for academics and professionals.
+> Cloud AI tools such as ChatGPT and Gemini upload your private documents and research to external servers  a major concern for academics and professionals.
 
 ### 04 · Passive Learning
-> No interactive tools exist to test understanding of uploaded content. Learning remains passive — just reading or watching without active recall.
+> No interactive tools exist to test understanding of uploaded content. Learning remains passive  just reading or watching without active recall.
 
 ### 05 · Accessibility Barriers
 > Multilingual content (English / Urdu) is hard to process uniformly. There is no voice-first interaction for accessibility needs.
@@ -78,7 +78,7 @@
 
 ---
 
-## Slide 3 — Project Objectives
+## Slide 3  Project Objectives
 > *Slide 3 of 13 · 8 core goals driving DM-RSCE*
 
 | # | Objective |
@@ -88,18 +88,18 @@
 | **03** | Implement **OpenAI Whisper ASR** for YouTube audio transcription and voice queries |
 | **04** | Implement **MeloTTS** for multilingual, multi-speaker text-to-speech output |
 | **05** | Build **Hybrid Search** (Dense Vector + BM25) with **Reciprocal Rank Fusion** for best recall |
-| **06** | Add **Study Aids** — Flashcards (Leitner system), MCQ Quizzes, Concept Maps |
+| **06** | Add **Study Aids**  Flashcards (Leitner system), MCQ Quizzes, Concept Maps |
 | **07** | Provide a **Workspace system** to group multiple PDFs + videos for unified multi-source Q&A |
 | **08** | Expose full functionality via a modern **Next.js 15 + TypeScript** frontend |
 
 ---
 
 > [!NOTE]
-> All objectives are implemented. The system runs 100% offline — zero external API calls.
+> All objectives are implemented. The system runs 100% offline  zero external API calls.
 
 ---
 
-## Slide 4 — Key Features at a Glance
+## Slide 4  Key Features at a Glance
 > *Slide 4 of 13 · What DM-RSCE can do for you*
 
 | Feature | Description |
@@ -107,24 +107,24 @@
 | 📄 **PDF Q&A** | Upload any PDF, ask natural-language questions via RAG pipeline |
 | 🎥 **YouTube Q&A** | Paste a YouTube URL, auto-transcribe with Whisper, then chat with the video |
 | 📝 **Summarization** | Generate Short / Medium / Detailed summaries with extracted key points |
-| 🎴 **Flashcards** | Leitner-based spaced repetition — AI-generated front/back card pairs |
+| 🎴 **Flashcards** | Leitner-based spaced repetition  AI-generated front/back card pairs |
 | 📋 **MCQ Quiz** | Adaptive difficulty MCQ quizzes with 4 options + explanation per question |
 | 🗺️ **Concept Maps** | Visual knowledge graphs linking key concepts from your content |
-| 🎙️ **Speech-to-Text** | Record audio queries — transcribed by Whisper ASR, used as chat input |
+| 🎙️ **Speech-to-Text** | Record audio queries  transcribed by Whisper ASR, used as chat input |
 | 🔊 **Text-to-Speech** | Listen to AI-generated answers via MeloTTS multi-speaker synthesis |
 | 🗂️ **Workspaces** | Group multiple PDFs + videos for unified multi-source Q&A sessions |
-| 🔐 **Auth & Privacy** | JWT-based authentication + all AI models run locally — zero cloud data sharing |
+| 🔐 **Auth & Privacy** | JWT-based authentication + all AI models run locally  zero cloud data sharing |
 | 📊 **Admin Dashboard** | System-wide analytics, user management, latency stats per endpoint |
 | 🤖 **RAG Pipeline** | Full 8-step advanced retrieval: HyDE → Embed → Dense → BM25 → RRF → Rerank → Compress → Optimize |
 
 ---
 
-## Slide 5 — System Architecture
+## Slide 5  System Architecture
 > *Slide 5 of 13 · 3-Tier Client → Server → Data architecture*
 
 ```
 +----------------------------------------------------------------------+
-|                    TIER 1 — FRONTEND                                  |
+|                    TIER 1  FRONTEND                                  |
 |              Next.js 15  ·  TypeScript  ·  Tailwind CSS               |
 |  +------------+  +--------------+  +-----------+  +--------------+   |
 |  | Auth Pages |  |  Dashboard   |  |  Chat UI  |  | Voice Rec.   |   |
@@ -133,7 +133,7 @@
 +-----------------------------+----------------------------------------+
                               |  REST API · JWT Bearer Token · JSON
 +-----------------------------v----------------------------------------+
-|                    TIER 2 — BACKEND                                   |
+|                    TIER 2  BACKEND                                   |
 |                 FastAPI  ·  Python 3.10+  ·  Async                    |
 |  +----------+  +----------+  +----------+  +----------+  +-------+   |
 |  | Auth API |  | PDF API  |  |  YT API  |  | Speech   |  | Study |   |
@@ -145,7 +145,7 @@
 +-----------------------------+----------------------------------------+
                               |  SQLAlchemy ORM · Qdrant Python Client
 +-----------------------------v----------------------------------------+
-|                    TIER 3 — DATA                                       |
+|                    TIER 3  DATA                                       |
 |  +-------------------------+     +--------------------------------+   |
 |  |   PostgreSQL 15+         |     |         Qdrant 1.12            |   |
 |  |  Users · Documents       |     |  pdf_vectors · yt_vectors      |   |
@@ -166,22 +166,22 @@
 
 ---
 
-## Slide 6 — 8-Step RAG Pipeline
-> *Slide 6 of 13 · Retrieval-Augmented Generation — the core intelligence engine*
+## Slide 6  8-Step RAG Pipeline
+> *Slide 6 of 13 · Retrieval-Augmented Generation  the core intelligence engine*
 
 ```
 User Query
     |
     v
 +-----------------------------------------------------------+
-|  STEP 01 — HyDE Expansion                                 |
+|  STEP 01  HyDE Expansion                                 |
 |  LLM generates a hypothetical answer  -->  embed it       |
 |  Improves semantic vector for vague/short queries         |
 +------------------------+----------------------------------+
                          |
                          v
 +-----------------------------------------------------------+
-|  STEP 02 — Query Embedding                                 |
+|  STEP 02  Query Embedding                                 |
 |  SentenceTransformer (paraphrase-multilingual-MiniLM)     |
 |  -->  384-dimensional dense vector                        |
 +------------------------+----------------------------------+
@@ -199,25 +199,25 @@ User Query
            +-------------+-------------+
                          v
 +-----------------------------------------------------------+
-|  STEP 05 — RRF Fusion                                      |
+|  STEP 05  RRF Fusion                                      |
 |  Reciprocal Rank Fusion: score += 1 / (60 + rank + 1)    |
 |  Merges dense + sparse results  -->  top-20 combined      |
 +------------------------+----------------------------------+
                          v
 +-----------------------------------------------------------+
-|  STEP 06 — Neural Cross-Encoder Reranking                  |
+|  STEP 06  Neural Cross-Encoder Reranking                  |
 |  ms-marco-MiniLM-L-6-v2 scores every [query, chunk] pair |
 |  -->  keeps top-10 most relevant chunks                   |
 +------------------------+----------------------------------+
                          v
 +-----------------------------------------------------------+
-|  STEP 07 — Context Compression                             |
+|  STEP 07  Context Compression                             |
 |  Sentence-level deduplication via cosine similarity       |
 |  -->  removes redundant content, keeps unique sentences   |
 +------------------------+----------------------------------+
                          v
 +-----------------------------------------------------------+
-|  STEP 08 — Context Optimization                            |
+|  STEP 08  Context Optimization                            |
 |  Token-budget enforced (max 3000 tokens)                  |
 |  MMR temporal coherence applied  -->  final context ready |
 +------------------------+----------------------------------+
@@ -227,7 +227,7 @@ User Query
 
 ---
 
-## Slide 7 — Technology Stack
+## Slide 7  Technology Stack
 > *Slide 7 of 13 · Tools, frameworks & AI models powering DM-RSCE*
 
 ### Backend
@@ -260,11 +260,11 @@ User Query
 | Zustand | 4.4.7 | Client state management |
 | Axios | 1.6.2 | HTTP client |
 
-### AI Models (Local — No Cloud)
+### AI Models (Local  No Cloud)
 
 | Model | Size | Role |
 |-------|------|------|
-| Llama 3.1 8B (Q4_K_M GGUF) | ~4.5 GB | LLM inference — Q&A, summarization, study aids |
+| Llama 3.1 8B (Q4_K_M GGUF) | ~4.5 GB | LLM inference  Q&A, summarization, study aids |
 | OpenAI Whisper Base | 74M params | YouTube transcription + voice query ASR |
 | paraphrase-multilingual-MiniLM-L12-v2 | ~120 MB | 384-dim text embeddings |
 | ms-marco-MiniLM-L-6-v2 | ~22 MB | CrossEncoder neural reranker |
@@ -272,22 +272,22 @@ User Query
 
 ---
 
-## Slide 8 — New Features & Innovations
+## Slide 8  New Features & Innovations
 > *Slide 8 of 13 · Enhancements added beyond initial scope*
 
 ### HyDE Query Expansion *(New)*
 
-**Hypothetical Document Embedding** — before embedding the user's query, the LLM first generates a hypothetical answer paragraph. That generated text is embedded instead of the raw query. This dramatically improves semantic matching for vague, short, or ambiguous queries.
+**Hypothetical Document Embedding**  before embedding the user's query, the LLM first generates a hypothetical answer paragraph. That generated text is embedded instead of the raw query. This dramatically improves semantic matching for vague, short, or ambiguous queries.
 
 ---
 
 ### Neural Cross-Encoder Reranking *(New)*
 
-After initial dense + sparse retrieval, `ms-marco-MiniLM-L-6-v2` **CrossEncoder** re-scores every `[query, chunk]` pair with fine-grained relevance — far more accurate than bi-encoder similarity alone. Irrelevant chunks are cut before the LLM call, reducing hallucination.
+After initial dense + sparse retrieval, `ms-marco-MiniLM-L-6-v2` **CrossEncoder** re-scores every `[query, chunk]` pair with fine-grained relevance  far more accurate than bi-encoder similarity alone. Irrelevant chunks are cut before the LLM call, reducing hallucination.
 
 ---
 
-### Reciprocal Rank Fusion — RRF *(New)*
+### Reciprocal Rank Fusion  RRF *(New)*
 
 Hybrid retrieval combines **BM25 sparse** (exact keyword match) + **Qdrant dense** (semantic similarity). Merged via RRF formula: `score += 1 / (k + rank + 1)` where k=60. Consistently outperforms single-modality retrieval by 8–12% on recall.
 
@@ -295,39 +295,39 @@ Hybrid retrieval combines **BM25 sparse** (exact keyword match) + **Qdrant dense
 
 ### Multi-Source Workspaces *(New)*
 
-Users create a **Workspace** grouping multiple PDFs + YouTube videos under one session. A single Q&A query searches across all sources simultaneously — ideal for cross-document research synthesis.
+Users create a **Workspace** grouping multiple PDFs + YouTube videos under one session. A single Q&A query searches across all sources simultaneously  ideal for cross-document research synthesis.
 
 ---
 
 ### RAG Evaluator Module *(New)*
 
-Built-in `evaluator.py` automatically computes **faithfulness, relevance, precision, and recall** metrics for every RAG response — enabling automated quality measurement without human annotation.
+Built-in `evaluator.py` automatically computes **faithfulness, relevance, precision, and recall** metrics for every RAG response  enabling automated quality measurement without human annotation.
 
 ---
 
 ### Leitner Spaced Repetition System *(New)*
 
-Flashcard system uses the **Leitner Box algorithm** — 5 boxes with review intervals of 1, 3, 7, 14, and 30 days. Correct answers advance the card to the next box; wrong answers reset to Box 1. Scientifically proven for long-term memory retention.
+Flashcard system uses the **Leitner Box algorithm**  5 boxes with review intervals of 1, 3, 7, 14, and 30 days. Correct answers advance the card to the next box; wrong answers reset to Box 1. Scientifically proven for long-term memory retention.
 
 ---
 
-### Multilingual Support — English + Urdu *(New)*
+### Multilingual Support  English + Urdu *(New)*
 
-**MeloTTS VCTK** multi-speaker synthesis + **paraphrase-multilingual-MiniLM** embeddings support English and Urdu content seamlessly — critical for Pakistani academic and professional use cases.
+**MeloTTS VCTK** multi-speaker synthesis + **paraphrase-multilingual-MiniLM** embeddings support English and Urdu content seamlessly  critical for Pakistani academic and professional use cases.
 
 ---
 
 ### Admin Analytics Dashboard *(New)*
 
-Dedicated `/admin` API routes track **per-endpoint latency, user counts, document stats, query history** — giving administrators full visibility into production usage patterns and system performance bottlenecks.
+Dedicated `/admin` API routes track **per-endpoint latency, user counts, document stats, query history**  giving administrators full visibility into production usage patterns and system performance bottlenecks.
 
 ---
 
-## Slide 9 — RAG Pipeline — Deep Dive
+## Slide 9  RAG Pipeline  Deep Dive
 > *Slide 9 of 13 · Component-level technical breakdown of each RAG step*
 
 ### Step 01 · HyDE Generator
-**File:** `app/ml/rag/hyde.py` — `HyDEGenerator` class
+**File:** `app/ml/rag/hyde.py`  `HyDEGenerator` class
 
 ```python
 # Core logic
@@ -343,17 +343,17 @@ query_vector = embedder.embed_text(hypothetical_doc)
 ---
 
 ### Step 02 · Query Embedding + Processing
-**File:** `app/ml/rag/retrieval_engine.py` — `QueryProcessor` class
+**File:** `app/ml/rag/retrieval_engine.py`  `QueryProcessor` class
 
-- `preprocess_query()` — lowercase, strip special chars, extract keywords, detect intent
+- `preprocess_query()`  lowercase, strip special chars, extract keywords, detect intent
 - Intent types: `explanation / how_to / reasoning / temporal / location / person / general`
-- `expand_query()` — returns 3 variants: original + keyword-only + question form
+- `expand_query()`  returns 3 variants: original + keyword-only + question form
 - Embedding: `SentenceTransformer.encode()` → 384-dim numpy vector
 
 ---
 
-### Step 03 · Dense Search — Qdrant
-**File:** `app/db/qdrant_client.py` — `QdrantVectorStore` class
+### Step 03 · Dense Search  Qdrant
+**File:** `app/db/qdrant_client.py`  `QdrantVectorStore` class
 
 - Separate collections: `pdf_vectors` and `youtube_vectors`
 - Cosine similarity search on 384-dim vectors
@@ -362,8 +362,8 @@ query_vector = embedder.embed_text(hypothetical_doc)
 
 ---
 
-### Step 04 · Sparse Search — BM25
-**File:** `app/ml/rag/hybrid_search.py` — `BM25Indexer` class
+### Step 04 · Sparse Search  BM25
+**File:** `app/ml/rag/hybrid_search.py`  `BM25Indexer` class
 
 ```python
 indexer.fit(all_chunks_from_db)        # tokenize + build BM25Okapi model
@@ -373,7 +373,7 @@ results = indexer.search(query, top_k=50)  # --> sparse_score per chunk
 ---
 
 ### Step 05 · RRF Fusion
-**File:** `app/ml/rag/hybrid_search.py` — `reciprocal_rank_fusion()`
+**File:** `app/ml/rag/hybrid_search.py`  `reciprocal_rank_fusion()`
 
 ```python
 for rank, result in enumerate(dense_results):
@@ -386,7 +386,7 @@ for rank, result in enumerate(sparse_results):
 ---
 
 ### Step 06 · Neural Reranking
-**File:** `app/ml/rag/cross_reranker.py` — `NeuralReranker` class
+**File:** `app/ml/rag/cross_reranker.py`  `NeuralReranker` class
 
 ```python
 pairs = [[query, chunk["text"]] for chunk in top20_chunks]
@@ -397,7 +397,7 @@ reranked = sorted(zip(scores, chunks), reverse=True)[:10]
 ---
 
 ### Step 07 · Context Compression
-**File:** `app/ml/rag/compressor.py` — `ContextCompressor` class
+**File:** `app/ml/rag/compressor.py`  `ContextCompressor` class
 
 - Splits each chunk into individual sentences
 - Computes pairwise cosine similarity between sentences
@@ -407,7 +407,7 @@ reranked = sorted(zip(scores, chunks), reverse=True)[:10]
 ---
 
 ### Step 08 · Context Optimization
-**File:** `app/ml/rag/retrieval_engine.py` — `ContextOptimizer` class
+**File:** `app/ml/rag/retrieval_engine.py`  `ContextOptimizer` class
 
 ```python
 # Sort by rerank_score descending
@@ -418,21 +418,21 @@ reranked = sorted(zip(scores, chunks), reverse=True)[:10]
 ```
 
 > [!TIP]
-> Results are cached by MD5 hash of the query string — repeat queries skip the full pipeline.
+> Results are cached by MD5 hash of the query string  repeat queries skip the full pipeline.
 
 ---
 
-## Slide 10 — Study Module
+## Slide 10  Study Module
 > *Slide 10 of 13 · AI-powered learning tools built into DM-RSCE*
 
-### Flashcards — Leitner Spaced Repetition System
+### Flashcards  Leitner Spaced Repetition System
 
 **Files:** `app/ml/study/study_generator.py` · `app/api/study.py`
 
 **Generation Flow:**
 1. Retrieve top 5 chunks from RAG pipeline (max 3000 chars combined)
 2. Llama 3.1 prompted for JSON array of `{front, back}` pairs
-3. JSON validated — both keys required
+3. JSON validated  both keys required
 4. Cards stored in `flashcards` database table
 
 **Leitner Review Algorithm:**
@@ -451,7 +451,7 @@ reranked = sorted(zip(scores, chunks), reverse=True)[:10]
 
 ---
 
-### MCQ Quiz — Adaptive Difficulty
+### MCQ Quiz  Adaptive Difficulty
 
 **Files:** `app/ml/study/study_generator.py` · `app/api/study.py`
 
@@ -470,7 +470,7 @@ completed_at   : set when all questions answered
 
 ---
 
-### Concept Map — Knowledge Graph
+### Concept Map  Knowledge Graph
 
 **File:** `app/ml/study/study_generator.py`
 
@@ -492,7 +492,7 @@ completed_at   : set when all questions answered
 
 ---
 
-## Slide 11 — Speech Module (ASR + TTS)
+## Slide 11  Speech Module (ASR + TTS)
 > *Slide 11 of 13 · Voice-first interaction powered by Whisper & MeloTTS*
 
 ### Automatic Speech Recognition (ASR)
@@ -501,7 +501,7 @@ completed_at   : set when all questions answered
 
 | Property | Detail |
 |----------|--------|
-| **Model** | OpenAI Whisper Base (74M params) — loaded locally |
+| **Model** | OpenAI Whisper Base (74M params)  loaded locally |
 | **Fallback** | Whisper tiny (39M params) if base unavailable |
 | **Long Audio** | Chunked into `WHISPER_CHUNK_LENGTH_SECONDS` segments |
 | **Languages** | English + Urdu supported natively |
@@ -529,13 +529,13 @@ YouTube URL
 
 | Property | Detail |
 |----------|--------|
-| **Model** | MeloTTS VCTK — multi-speaker voice synthesis |
+| **Model** | MeloTTS VCTK  multi-speaker voice synthesis |
 | **Singleton** | `get_melo_tts()` loads model once at startup |
 | **Speakers** | Multiple VCTK speaker voices available |
 | **Output** | WAV audio blob returned in HTTP response |
 | **Frontend** | `VoicePlayer.tsx` renders audio via blob URL |
 | **Use Case** | Listen to AI Q&A answers hands-free |
-| **Privacy** | Zero external API — 100% on-device synthesis |
+| **Privacy** | Zero external API  100% on-device synthesis |
 
 **TTS Flow:**
 
@@ -550,7 +550,7 @@ AI Answer Text --> MeloTTS Engine --> WAV bytes --> API Response --> VoicePlayer
 
 ---
 
-## Slide 12 — Implementation Details
+## Slide 12  Implementation Details
 > *Slide 12 of 13 · Database schema, authentication & key design decisions*
 
 ### PostgreSQL Database Tables
@@ -588,20 +588,20 @@ Leeway                 -->  60 seconds tolerance on token expiry
 
 | Decision | Rationale |
 |----------|-----------|
-| **Local GGUF LLM** | Llama 3.1 8B Q4_K_M — user data never leaves the machine |
+| **Local GGUF LLM** | Llama 3.1 8B Q4_K_M  user data never leaves the machine |
 | **Qdrant Vector DB** | Fast ANN search; separate collections per content type (PDF vs YouTube) |
-| **Hybrid Search (BM25 + Dense)** | BM25 catches exact keywords; dense catches semantics — best combined recall |
-| **HyDE** | Short user queries embed poorly — hypothetical answer embeds much better |
+| **Hybrid Search (BM25 + Dense)** | BM25 catches exact keywords; dense catches semantics  best combined recall |
+| **HyDE** | Short user queries embed poorly  hypothetical answer embeds much better |
 | **CrossEncoder Reranking** | Bi-encoder retrieves fast; CrossEncoder re-scores accurately |
-| **Singleton Pattern** | All ML models load once at startup — no per-request reload overhead |
-| **Async + ThreadPoolExecutor** | Whisper transcription runs in thread pool — never blocks FastAPI event loop |
-| **Model Lock (`_model_lock`)** | Prevents concurrent LLM access — ensures thread safety |
-| **Leitner System** | Scientifically proven spaced repetition — optimizes flashcard review intervals |
-| **JWT (not sessions)** | Stateless auth — horizontally scalable, no server-side session store needed |
+| **Singleton Pattern** | All ML models load once at startup  no per-request reload overhead |
+| **Async + ThreadPoolExecutor** | Whisper transcription runs in thread pool  never blocks FastAPI event loop |
+| **Model Lock (`_model_lock`)** | Prevents concurrent LLM access  ensures thread safety |
+| **Leitner System** | Scientifically proven spaced repetition  optimizes flashcard review intervals |
+| **JWT (not sessions)** | Stateless auth  horizontally scalable, no server-side session store needed |
 
 ---
 
-## Slide 13 — Conclusion & Future Work
+## Slide 13  Conclusion & Future Work
 > *Slide 13 of 13 · What we built & where we go next*
 
 ### What We Accomplished
@@ -609,13 +609,13 @@ Leeway                 -->  60 seconds tolerance on token expiry
 | # | Achievement |
 |---|-------------|
 | 1 | **8-step RAG pipeline** with HyDE + CrossEncoder neural reranking |
-| 2 | **Fully offline system** — Llama 3.1 8B + Whisper + MeloTTS on local hardware |
+| 2 | **Fully offline system**  Llama 3.1 8B + Whisper + MeloTTS on local hardware |
 | 3 | **PDF & YouTube Q&A** with hybrid BM25 + Qdrant dense vector search |
-| 4 | **AI-generated study aids** — Flashcards (Leitner), MCQ Quizzes, Concept Maps |
+| 4 | **AI-generated study aids**  Flashcards (Leitner), MCQ Quizzes, Concept Maps |
 | 5 | **Voice input (ASR) + Voice output (TTS)** for fully hands-free interaction |
-| 6 | **Workspace system** — multi-source unified research across PDFs & videos |
+| 6 | **Workspace system**  multi-source unified research across PDFs & videos |
 | 7 | **Secure JWT auth** + Admin Dashboard + RAG Evaluator module |
-| 8 | **Multilingual support** — English & Urdu via multilingual embeddings + MeloTTS |
+| 8 | **Multilingual support**  English & Urdu via multilingual embeddings + MeloTTS |
 
 ---
 
@@ -625,7 +625,7 @@ Leeway                 -->  60 seconds tolerance on token expiry
 13 API route files  ·  5 AI models (all local)  ·  12 database tables
 8-step RAG pipeline  ·  384-dim embeddings  ·  Hybrid BM25 + Dense retrieval
 Leitner 5-box flashcards  ·  Adaptive MCQ  ·  Multi-speaker TTS
-100% offline — zero cloud API calls
+100% offline  zero cloud API calls
 ```
 
 ---
@@ -636,18 +636,18 @@ Leitner 5-box flashcards  ·  Adaptive MCQ  ·  Multi-speaker TTS
 |----------|---------|
 | HIGH | **Fine-tune Llama** on domain-specific academic datasets |
 | HIGH | **OCR support** for scanned PDF images (PyTesseract) |
-| MEDIUM | **Graph-based RAG** — entity linking + knowledge graph traversal |
-| MEDIUM | **Mobile app** — React Native frontend for iOS/Android |
-| MEDIUM | **Batch document processing** — ingest entire research library at once |
-| LOW | **Real-time collaborative workspaces** — multi-user shared sessions |
-| LOW | **Urdu language interface** — full frontend localization |
-| LOW | **Model-agnostic LLM provider** — plug in Mistral, Phi-3, or Gemma locally |
+| MEDIUM | **Graph-based RAG**  entity linking + knowledge graph traversal |
+| MEDIUM | **Mobile app**  React Native frontend for iOS/Android |
+| MEDIUM | **Batch document processing**  ingest entire research library at once |
+| LOW | **Real-time collaborative workspaces**  multi-user shared sessions |
+| LOW | **Urdu language interface**  full frontend localization |
+| LOW | **Model-agnostic LLM provider**  plug in Mistral, Phi-3, or Gemma locally |
 
 ---
 
 > [!IMPORTANT]
 > **DM-RSCE demonstrates that a complete, production-grade AI research assistant
-> can be built and run 100% locally — protecting user privacy without sacrificing
+> can be built and run 100% locally  protecting user privacy without sacrificing
 > the intelligence of modern LLMs.**
 
 ---

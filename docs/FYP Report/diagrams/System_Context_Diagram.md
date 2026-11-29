@@ -31,7 +31,7 @@ flowchart LR
 Based precisely on the Level 0 DFD logic defining the absolute boundaries of the system, the interactions are isolated into the following key payloads:
 
 1. **Central Process (`0.0: D-MRSCE System`)**
-   - The entire engine is abstracted into a single, unified computation node (`Process 0`). All internal mechanics—such as vectorization, database storage, PyMuPDF parsing, and LLaMA 3.1 inference logic—are purposefully hidden at this structural level to clearly isolate external network and user dependencies.
+   - The entire engine is abstracted into a single, unified computation node (`Process 0`). All internal mechanicssuch as vectorization, database storage, PyMuPDF parsing, and LLaMA 3.1 inference logicare purposefully hidden at this structural level to clearly isolate external network and user dependencies.
 
 2. **External Entity: `End-User`**
    - **Incoming Data to System**: 

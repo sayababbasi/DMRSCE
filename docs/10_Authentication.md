@@ -1,4 +1,4 @@
-﻿# 10 — Authentication & Security
+﻿# 10  Authentication & Security
 
 ## Overview
 DM-RSCE uses **JWT (JSON Web Tokens)** for stateless authentication. The token is:
@@ -40,10 +40,10 @@ Return: { message, username, email }
 ```
 
 **Why bcrypt?**
-- Bcrypt is one-way — passwords cannot be reversed
+- Bcrypt is one-way  passwords cannot be reversed
 - It automatically includes a random salt
 - Has adjustable cost factor (default 12 rounds)
-- Maximum input is 72 bytes (bcrypt limitation — enforced in code)
+- Maximum input is 72 bytes (bcrypt limitation  enforced in code)
 
 ---
 
@@ -153,7 +153,7 @@ payload = jwt.decode(
 
 ## Logout Flow
 
-The backend `/api/auth/logout` just returns a success message. The real logout happens on the **frontend** — it deletes the `access_token` cookie.
+The backend `/api/auth/logout` just returns a success message. The real logout happens on the **frontend**  it deletes the `access_token` cookie.
 
 ```javascript
 // Frontend logout
@@ -161,7 +161,7 @@ document.cookie = "access_token=;expires=Thu, 01 Jan 1970 00:00:00 UTC;path=/;"
 ```
 
 **Why stateless logout?**
-No server-side session store needed. The token becomes invalid after its expiry time. This is a trade-off in JWT design — tokens cannot be truly "invalidated" before expiry without a token blacklist.
+No server-side session store needed. The token becomes invalid after its expiry time. This is a trade-off in JWT design  tokens cannot be truly "invalidated" before expiry without a token blacklist.
 
 ---
 

@@ -1,6 +1,6 @@
 # Figure 7.2: Audio Transcription Performance using Whisper
 
-The Audio Transcription Performance diagram models the empirical validation of the D-MRSCE system's Speech-to-Text capabilities. By benchmarking the localized OpenAI Whisper model (Medium tier) against heavy academic workloads, the system mathematically proves its compliance with—and significant over-performance of—the baseline Quality of Service (QoS) requirements.
+The Audio Transcription Performance diagram models the empirical validation of the D-MRSCE system's Speech-to-Text capabilities. By benchmarking the localized OpenAI Whisper model (Medium tier) against heavy academic workloads, the system mathematically proves its compliance withand significant over-performance ofthe baseline Quality of Service (QoS) requirements.
 
 ## Transcription Performance Model
 

@@ -1,22 +1,22 @@
-﻿# 00 — Project Overview
+﻿# 00  Project Overview
 
 ## Project Name
 **D-MRSCE** 
 ---
 
 ## Purpose (One Line)
-DM-RSCE is an AI-powered, fully offline research assistant that lets users chat with PDFs and YouTube videos using local Large Language Models (LLMs), generate summaries, create study aids, and interact via voice — all without sending data to any external cloud service.
+DM-RSCE is an AI-powered, fully offline research assistant that lets users chat with PDFs and YouTube videos using local Large Language Models (LLMs), generate summaries, create study aids, and interact via voice  all without sending data to any external cloud service.
 
 ---
 
 ## Problem Statement
 
 Students, researchers, and professionals face several challenges:
-1. **Information overload** — PDFs and lecture videos contain vast knowledge that takes hours to read/watch.
-2. **No intelligent search** — Traditional keyword search misses semantic meaning.
-3. **Privacy concerns** — Cloud AI tools (ChatGPT, Gemini) send documents to external servers.
-4. **Passive learning** — No interactive tools to test understanding of uploaded content.
-5. **Accessibility barriers** — Multilingual content (English/Urdu) is hard to process uniformly.
+1. **Information overload**  PDFs and lecture videos contain vast knowledge that takes hours to read/watch.
+2. **No intelligent search**  Traditional keyword search misses semantic meaning.
+3. **Privacy concerns**  Cloud AI tools (ChatGPT, Gemini) send documents to external servers.
+4. **Passive learning**  No interactive tools to test understanding of uploaded content.
+5. **Accessibility barriers**  Multilingual content (English/Urdu) is hard to process uniformly.
 
 ---
 
@@ -29,7 +29,7 @@ Students, researchers, and professionals face several challenges:
 | 3 | Implement Whisper ASR for YouTube audio transcription |
 | 4 | Implement MeloTTS for text-to-speech output |
 | 5 | Build hybrid search (dense vector + BM25 sparse) for better retrieval |
-| 6 | Add study aids — flashcards (Leitner system), MCQ quizzes, concept maps |
+| 6 | Add study aids  flashcards (Leitner system), MCQ quizzes, concept maps |
 | 7 | Provide a workspace system to group documents and videos together |
 | 8 | Expose everything through a clean Next.js frontend |
 
@@ -88,13 +88,13 @@ Students, researchers, and professionals face several challenges:
 
 | Decision | Reason |
 |----------|--------|
-| Local LLM (GGUF) | Privacy — user data never leaves the machine |
+| Local LLM (GGUF) | Privacy  user data never leaves the machine |
 | Qdrant vector DB | Fast approximate nearest neighbor search for embeddings |
 | PostgreSQL | Reliable relational storage for users, history, sessions |
-| Hybrid Search (BM25 + Dense) | BM25 catches exact keyword matches; dense catches semantic meaning — combined gives best recall |
+| Hybrid Search (BM25 + Dense) | BM25 catches exact keyword matches; dense catches semantic meaning  combined gives best recall |
 | HyDE | Transforms short user query into a full hypothetical answer for better embedding match |
 | Cross-Encoder Reranking | More accurate scoring than bi-encoder after initial retrieval |
 | Leitner System | Scientifically proven spaced repetition for memory retention |
-| JWT (not sessions) | Stateless authentication — scalable, no server-side session store needed |
+| JWT (not sessions) | Stateless authentication  scalable, no server-side session store needed |
 | FastAPI | Async support, automatic OpenAPI docs, Pydantic validation |
 | Next.js App Router | Server-side rendering, file-based routing, TypeScript by default |

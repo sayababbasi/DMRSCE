@@ -2,7 +2,7 @@
 
 ## 5.1 Design Methodology and Software Process Model
 
-The architectural foundation of the Deep Multimodal Retrieval Summarization Chat Engine (D-MRSCE) strictly adheres to the structural principles outlined in the **IEEE Std 1016-2009: IEEE Standard for Information Technology—Systems Design—Software Design Descriptions**. To manage the inherent complexity of integrating discrete multimodal AI pipelines, a formalized design methodology and an iterative process model were implemented.
+The architectural foundation of the Deep Multimodal Retrieval Summarization Chat Engine (D-MRSCE) strictly adheres to the structural principles outlined in the **IEEE Std 1016-2009: IEEE Standard for Information TechnologySystems DesignSoftware Design Descriptions**. To manage the inherent complexity of integrating discrete multimodal AI pipelines, a formalized design methodology and an iterative process model were implemented.
 
 ### 5.1.1 Object-Oriented Design (OOD) Methodology
 The system’s architecture was conceived utilizing an Object-Oriented Design (OOD) methodology, supplemented by component-driven design principles for the frontend layer. The choice of OOD is justified by the following architectural imperatives:
@@ -25,7 +25,7 @@ At its core, the system transforms static, unsearchable media (dense PDFs and li
 **System Context:**
 *   **The User** interacts with the system purely through a web browser, uploading files or submitting YouTube URLs via the Next.js frontend.
 *   **The External Environment** is limited strictly to YouTube's public servers, from which the system extracts media streams via the `yt-dlp` utility.
-*   **The Internal Environment** represents an absolute localized boundary. All cognitive processing—including Whisper ASR transcription, Sentence-Transformer vectorization, Qdrant semantic matching, and LLaMA 3.1 text generation—executes entirely within the host server's local hardware (CPU/GPU and RAM), ensuring 100% data sovereignty.
+*   **The Internal Environment** represents an absolute localized boundary. All cognitive processingincluding Whisper ASR transcription, Sentence-Transformer vectorization, Qdrant semantic matching, and LLaMA 3.1 text generationexecutes entirely within the host server's local hardware (CPU/GPU and RAM), ensuring 100% data sovereignty.
 
 ### 5.2.2 Background Architecture
 The overarching structural design follows a multi-tiered, microservice-inspired monolithic architecture. It strictly enforces a **Separation of Concerns (SoC)** across four fundamental planes:

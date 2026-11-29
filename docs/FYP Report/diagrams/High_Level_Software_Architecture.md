@@ -70,7 +70,7 @@ Based explicitly on the D-MRSCE System Design Specification, the system is segme
 2. **Processing Layer (Backend Orchestration)**
    - **Responsibility**: Acts as the central traffic controller, parsing inputs and delegating tasks.
    - **Components**: Driven by the `FastAPI REST API`, it uses `Pydantic` for strict data validation. It utilizes an `Async Task Queue` to offload blocking tasks to `Extraction Modules` (PyMuPDF for PDFs and yt-dlp for YouTube media).
-   - **Interaction**: It routes structured data downwards—sending queries to the Data Layer, and pushing raw media streams to the Inference Layer for heavy compute.
+   - **Interaction**: It routes structured data downwardssending queries to the Data Layer, and pushing raw media streams to the Inference Layer for heavy compute.
 
 3. **Inference Layer (Local AI Compute Engine)**
    - **Responsibility**: Executes all mathematical and cognitive neural-network processing natively using local GPU/CPU tensor acceleration.

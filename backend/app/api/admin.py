@@ -1,5 +1,5 @@
 """
-Admin Dashboard API — provides comprehensive system health, model status,
+Admin Dashboard API  provides comprehensive system health, model status,
 service functionality, database stats, and recent activity.
 Only accessible by users with is_admin=True.
 """

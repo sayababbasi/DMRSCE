@@ -1,9 +1,9 @@
-﻿# 08 — Database Documentation
+﻿# 08  Database Documentation
 
 ## Overview
 DM-RSCE uses two databases:
-1. **PostgreSQL** — Relational database for all structured data (users, documents, history, study aids)
-2. **Qdrant** — Vector database for semantic similarity search (PDF chunks and YouTube transcript chunks)
+1. **PostgreSQL**  Relational database for all structured data (users, documents, history, study aids)
+2. **Qdrant**  Vector database for semantic similarity search (PDF chunks and YouTube transcript chunks)
 
 ---
 
@@ -105,7 +105,7 @@ Metadata and processing state of each YouTube video per user.
 | transcription_model | String(100) | Whisper model size used |
 | chunk_strategy | String(50) | Chunking strategy name |
 
-**Unique Constraint:** `(user_id, video_id)` — same video can't be added twice by same user.
+**Unique Constraint:** `(user_id, video_id)`  same video can't be added twice by same user.
 
 ---
 
@@ -162,7 +162,7 @@ Uploaded and processed PDF files.
 |--------|------|-------------|
 | id | Integer PK | Auto-increment |
 | workspace_id | Integer FK | Optional workspace |
-| filename | String(255) | UNIQUE — filename as stored |
+| filename | String(255) | UNIQUE  filename as stored |
 | file_path | String(500) | Absolute path to file |
 | file_size | Integer | File size in bytes |
 | total_pages | Integer | PDF page count |
@@ -295,21 +295,21 @@ Relationships between concept nodes.
 - **Vector size:** 384 dimensions
 - **Distance metric:** Cosine similarity
 - **Payload fields stored per point:**
-  - `text` — chunk text content
-  - `document_filename` — filename for filtering
-  - `document_id` — PostgreSQL document ID
-  - `chunk_index` — position in document
-  - `chunk_id` — UUID matching PostgreSQL chunk_id
+  - `text`  chunk text content
+  - `document_filename`  filename for filtering
+  - `document_id`  PostgreSQL document ID
+  - `chunk_index`  position in document
+  - `chunk_id`  UUID matching PostgreSQL chunk_id
 
 ### Collection: `youtube_transcripts`
 - **Vector size:** 384 dimensions
 - **Payload fields:**
-  - `text` — chunk text
-  - `youtube_video_id` — YouTube 11-char ID (for filtering)
-  - `video_id` — PostgreSQL video ID
-  - `start_time / end_time / duration` — temporal info
-  - `chunk_index` — position
-  - `chunk_uid` — unique chunk ID
+  - `text`  chunk text
+  - `youtube_video_id`  YouTube 11-char ID (for filtering)
+  - `video_id`  PostgreSQL video ID
+  - `start_time / end_time / duration`  temporal info
+  - `chunk_index`  position
+  - `chunk_uid`  unique chunk ID
 
 ### Why Two Separate Collections?
 PDFs and YouTube videos have different metadata structures (page numbers vs. timestamps), making separate collections cleaner for filtering.

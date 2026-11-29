@@ -2,7 +2,7 @@
 const nextConfig = {
   reactStrictMode: true,
   // 'standalone' output is for Docker/self-hosted deployments.
-  // Vercel uses its own build output format — removing this avoids deployment conflicts.
+  // Vercel uses its own build output format  removing this avoids deployment conflicts.
   eslint: {
     // ESLint warnings (img, useEffect deps) are pre-existing and non-blocking.
     // Ignore during builds so Vercel deployment succeeds.

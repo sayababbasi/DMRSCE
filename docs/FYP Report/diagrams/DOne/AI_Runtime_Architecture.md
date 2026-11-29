@@ -1,6 +1,6 @@
 # Figure 6.2: AI Runtime Architecture of D-MRSCE
 
-The AI Runtime Architecture structurally isolates the localized machine learning operations executed within the backend. It models how the three primary cognitive engines—Speech-to-Text, Embeddings, and Generation—are loaded into the system's RAM and VRAM using specialized Python bindings, guaranteeing zero reliance on external cloud inference APIs.
+The AI Runtime Architecture structurally isolates the localized machine learning operations executed within the backend. It models how the three primary cognitive enginesSpeech-to-Text, Embeddings, and Generationare loaded into the system's RAM and VRAM using specialized Python bindings, guaranteeing zero reliance on external cloud inference APIs.
 
 ## AI Runtime Architecture Model
 

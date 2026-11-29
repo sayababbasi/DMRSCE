@@ -41,29 +41,26 @@ export const PricingSection: React.FC = () => {
           <div className="mt-8 inline-flex items-center gap-2 p-1.5 rounded-2xl bg-white border border-slate-200 shadow-sm">
             <button
               onClick={() => setBilling('monthly')}
-              className={`px-5 py-2 rounded-xl text-sm font-semibold transition-all ${
-                billing === 'monthly'
+              className={`px-5 py-2 rounded-xl text-sm font-semibold transition-all ${billing === 'monthly'
                   ? 'bg-indigo-600 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
-              }`}
+                }`}
             >
               Monthly
             </button>
             <button
               onClick={() => setBilling('yearly')}
-              className={`px-5 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 ${
-                billing === 'yearly'
+              className={`px-5 py-2 rounded-xl text-sm font-semibold transition-all flex items-center gap-2 ${billing === 'yearly'
                   ? 'bg-indigo-600 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
-              }`}
+                }`}
             >
               Yearly
               <span
-                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                  billing === 'yearly'
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${billing === 'yearly'
                     ? 'bg-white/20 text-white'
                     : 'bg-emerald-100 text-emerald-700'
-                }`}
+                  }`}
               >
                 Save 20%
               </span>
@@ -78,22 +75,20 @@ export const PricingSection: React.FC = () => {
             return (
               <div
                 key={plan.id}
-                className={`rounded-3xl p-8 flex flex-col justify-between transition-all duration-300 ${
-                  plan.highlight
+                className={`rounded-3xl p-8 flex flex-col justify-between transition-all duration-300 ${plan.highlight
                     ? 'bg-slate-900 text-white border-2 border-indigo-500 shadow-2xl shadow-indigo-950/20 lg:-translate-y-2'
                     : 'bg-white text-slate-900 border border-slate-200 shadow-sm hover:shadow-xl'
-                }`}
+                  }`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-3">
                     <h3 className="text-xl font-bold">{plan.name}</h3>
                     {plan.badge && (
                       <span
-                        className={`text-[11px] font-bold px-3 py-1 rounded-full ${
-                          plan.highlight
+                        className={`text-[11px] font-bold px-3 py-1 rounded-full ${plan.highlight
                             ? 'bg-indigo-500 text-white'
                             : 'bg-indigo-50 text-indigo-700 border border-indigo-100'
-                        }`}
+                          }`}
                       >
                         {plan.badge}
                       </span>
@@ -116,9 +111,8 @@ export const PricingSection: React.FC = () => {
                     {plan.features.map((feat) => (
                       <li key={feat} className="flex items-start gap-2.5 text-sm">
                         <Check
-                          className={`w-4 h-4 mt-0.5 flex-shrink-0 ${
-                            plan.highlight ? 'text-teal-400' : 'text-indigo-600'
-                          }`}
+                          className={`w-4 h-4 mt-0.5 flex-shrink-0 ${plan.highlight ? 'text-teal-400' : 'text-indigo-600'
+                            }`}
                         />
                         <span className={plan.highlight ? 'text-slate-200' : 'text-slate-700'}>
                           {feat}
@@ -130,11 +124,10 @@ export const PricingSection: React.FC = () => {
 
                 <button
                   onClick={() => handleSelectPlan(plan.id)}
-                  className={`w-full py-3.5 px-5 rounded-xl font-semibold text-sm transition-all ${
-                    plan.highlight
+                  className={`w-full py-3.5 px-5 rounded-xl font-semibold text-sm transition-all ${plan.highlight
                       ? 'bg-gradient-to-r from-indigo-500 to-violet-500 hover:from-indigo-600 hover:to-violet-600 text-white shadow-lg shadow-indigo-950/30'
                       : 'bg-slate-900 hover:bg-indigo-600 text-white'
-                  }`}
+                    }`}
                 >
                   {isAuthenticated ? `Preview ${plan.name} Tier` : plan.ctaLabel}
                 </button>
@@ -154,7 +147,7 @@ export const PricingSection: React.FC = () => {
             </div>
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-100 px-3 py-1 rounded-full self-start sm:self-auto">
               <Info className="w-3.5 h-3.5" />
-              UI Preview Catalog — No Real Billing
+              UI Preview Catalog  No Real Billing
             </span>
           </div>
           <div className="overflow-x-auto">
