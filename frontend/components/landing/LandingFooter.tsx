@@ -48,7 +48,7 @@ export const LandingFooter: React.FC = () => {
             </h4>
             <ul className="space-y-2.5 text-sm">
               <li><Link href="/auth/login" className="hover:text-white transition-colors">Sign In</Link></li>
-              <li><Link href="/auth/signup" className="hover:text-white transition-colors">Create Account</Link></li>
+              <li><Link href="/auth/signup" className="hover:text-white transition-colors">Contact Administration</Link></li>
               <li><Link href="/dashboard/pdf" className="hover:text-white transition-colors">PDF Intelligence</Link></li>
               <li><Link href="/dashboard/youtube" className="hover:text-white transition-colors">YouTube Analysis</Link></li>
               <li><Link href="/dashboard/help" className="hover:text-white transition-colors">Help &amp; Docs</Link></li>

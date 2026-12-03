@@ -210,16 +210,22 @@ export default function LoginPage() {
               </Button>
             </form>
 
-            <div className="mt-6 pt-5 border-t border-slate-100 text-center">
-              <p className="text-sm text-slate-600">
-                Don&apos;t have an account?{' '}
-                <Link
-                  href="/auth/signup"
-                  className="text-indigo-600 hover:text-indigo-700 font-semibold"
-                >
-                  Create an account
-                </Link>
-              </p>
+            <div className="mt-6 pt-5 border-t border-slate-100">
+              <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-4 text-center space-y-1.5">
+                <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+                  Account Provisioning
+                </p>
+                <p className="text-sm text-slate-600">
+                  Don&apos;t have an account? Please{' '}
+                  <Link
+                    href="/auth/signup"
+                    className="text-indigo-600 hover:text-indigo-700 font-semibold underline decoration-indigo-300 underline-offset-2"
+                  >
+                    contact administration
+                  </Link>{' '}
+                  to request workspace access.
+                </p>
+              </div>
             </div>
           </div>
 

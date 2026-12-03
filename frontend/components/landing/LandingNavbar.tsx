@@ -30,7 +30,7 @@ export const LandingNavbar: React.FC = () => {
     if (isAuthenticated) {
       router.push('/dashboard');
     } else {
-      router.push('/auth/signup');
+      router.push('/auth/login');
     }
   };
 

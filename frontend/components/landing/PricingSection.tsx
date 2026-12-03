@@ -18,7 +18,7 @@ export const PricingSection: React.FC = () => {
     if (isAuthenticated) {
       router.push('/dashboard/subscription');
     } else {
-      router.push('/auth/signup');
+      router.push('/auth/login');
     }
   };
 

@@ -326,7 +326,7 @@ export default function InteractiveProductDemo() {
           <span>All processing runs strictly inside your local container instance. Zero telemetry.</span>
         </div>
         <Link
-          href="/auth/signup"
+          href="/auth/login"
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold transition-all hover:shadow-lg hover:shadow-violet-500/20"
         >
           <span>Run Real Workspace</span>
